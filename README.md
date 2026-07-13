@@ -7,7 +7,7 @@ and a nine-screen app makes it all human.
 
 ## One-click deploy
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=YOUR_REPO_URL)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/natiqnabi/effigence)
 
 The blueprint (`render.yaml`) retrains the model during build and starts the app
 in **demo mode** (`DEMO_MODE=1`): the brain generates realistic winter readings
