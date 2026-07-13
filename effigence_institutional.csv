@@ -1,0 +1,55 @@
+room,room_type,device,watts,quantity,category,daily_hrs_winter,daily_hrs_summer,monthly_kwh_winter,monthly_kwh_summer,notes
+Block_A_Lab,lab,PDS7102T Oscilloscope,15.0,1,neutral,1.8,3.0,0.59,0.99,
+Block_A_Lab,lab,Rigol DM3058E Multimeter,12.5,1,neutral,1.8,3.0,0.49,0.82,watt midpoint of 10-15w range
+Block_A_Lab,lab,Scientech 4075,120.0,8,neutral,1.8,3.0,38.02,63.36,
+Block_A_Lab,lab,Scientech SMM5054C,5.0,6,neutral,1.8,3.0,1.19,1.98,
+Block_A_Lab,lab,Scientech 4061,12.0,5,neutral,1.8,3.0,2.38,3.96,
+Block_A_Lab,lab,SWR Meter Nvis 103A,5.0,4,neutral,1.8,3.0,0.79,1.32,
+Block_A_Lab,lab,Scientech 801C,45.0,2,neutral,1.8,3.0,3.56,5.94,
+Block_A_Lab,lab,SALCON VSWR Meter,15.0,3,neutral,1.8,3.0,1.78,2.97,
+Block_A_Lab,lab,Scientech 2261,3.0,1,neutral,1.8,3.0,0.12,0.2,
+Block_A_Lab,lab,Scientech 401 Oscilloscope,47.5,8,neutral,1.8,3.0,15.05,25.08,watt midpoint of 45-50w range
+Block_A_Lab,lab,Radiation Pattern Turn Table NV-214,150.0,1,neutral,1.8,3.0,5.94,9.9,watt midpoint of 100-200w range
+Block_A_Lab,lab,Nvis 205 Direct Reading Frequency Meter,10.0,1,neutral,1.8,3.0,0.4,0.66,watt & quantity assumed - missing in source file
+Block_A_Lab,lab,Klystron Power Supply,175.0,4,neutral,1.8,3.0,27.72,46.2,watt midpoint of 150-200w range
+Block_A_Lab,lab,Digital Microvoltmeter DMV-001,4.0,1,neutral,1.8,3.0,0.16,0.26,watt midpoint of 03-05w range
+Block_A_Lab,lab,DNM 121,10.0,1,neutral,1.8,3.0,0.4,0.66,watt midpoint of 5-15w range
+Block_A_Lab,lab,Scientech 2505,3.5,4,neutral,1.8,3.0,0.55,0.92,
+Block_A_Lab,lab,Nvis 61T,30.0,3,neutral,1.8,3.0,3.56,5.94,
+Block_A_Lab,lab,9305T LCR Meter,20.0,1,neutral,1.8,3.0,0.79,1.32,
+Block_A_Lab,lab,MB102 Breadboard Power Supply Module,5.0,2,neutral,1.8,3.0,0.4,0.66,
+Block_A_Lab,lab,Electronic Workstation,300.0,1,neutral,1.8,3.0,11.88,19.8,watt midpoint of stated 200/400w
+Block_A_Lab,lab,Computers,120.0,8,neutral,3.3,5.5,69.7,116.16,
+Block_A_Lab,lab,Tubes (lighting),20.0,8,lighting,4.8,6.0,16.9,21.12,
+Block_A_Lab,lab,Fans,50.0,4,cooling,0.5,6.0,2.2,26.4,
+Block_B_Lab,lab,Lenovo Desktops,65.0,18,neutral,3.3,5.5,84.94,141.57,
+Block_B_Lab,lab,Electronic Workstation,300.0,1,neutral,1.8,3.0,11.88,19.8,watt midpoint of stated 200/400w
+Block_B_Lab,lab,3D Printer,105.0,1,neutral,0.9,1.5,2.08,3.46,watt = average printing power (60-150w); warm-up peak up to 500w not modeled
+Block_B_Lab,lab,Prototype Machine NVIS72,100.0,1,neutral,0.9,1.5,1.98,3.3,watt midpoint of 50-150w range
+Block_B_Lab,lab,EP2006H PCB Prototyping Machine,300.0,1,neutral,0.9,1.5,5.94,9.9,
+Block_B_Lab,lab,Scientech 4061,12.0,6,neutral,1.8,3.0,2.85,4.75,
+Block_B_Lab,lab,DM3058E,20.0,4,neutral,1.8,3.0,3.17,5.28,
+Block_B_Lab,lab,ME905 Function Generator,22.5,4,neutral,1.8,3.0,3.56,5.94,watt midpoint of 20-25w range
+Block_B_Lab,lab,Scientech 4075,120.0,8,neutral,1.8,3.0,38.02,63.36,
+Block_B_Lab,lab,Rigol DG831,30.0,4,neutral,1.8,3.0,4.75,7.92,
+Block_B_Lab,lab,Scientech 401,40.0,8,neutral,1.8,3.0,12.67,21.12,watt midpoint of 35-45w range
+Block_B_Lab,lab,Scientech 2612A,3.0,16,neutral,1.8,3.0,1.9,3.17,
+Block_B_Lab,lab,HPL1506S,22.5,4,neutral,1.8,3.0,3.56,5.94,watt midpoint of 20-25w range
+Block_B_Lab,lab,Fans,50.0,6,cooling,0.5,6.0,3.3,39.6,
+Block_B_Lab,lab,Light Tube,20.0,12,lighting,4.8,6.0,25.34,31.68,watt assumed (LED tube) - missing in source file
+Block_B_Lab,lab,Mars ME3020 Oscilloscope,37.5,1,neutral,1.8,3.0,1.49,2.48,watt midpoint of 35-40w range
+Block_B_Lab,lab,Scientific SM203G Oscilloscope,37.5,1,neutral,1.8,3.0,1.49,2.48,watt midpoint of 35-40w range
+Block_B_Lab,lab,Geo Telenet 684A SMD Rework Station,690.0,1,neutral,0.9,1.5,13.66,22.77,watt midpoint of 680-700w range
+Block_B_Lab,lab,Lenovo IdeaCentre,280.0,12,neutral,3.3,5.5,243.94,406.56,watt midpoint of unusually wide 180-380w range - verify
+DYD_Classroom,classroom,Computer,65.0,4,neutral,3.3,5.5,18.88,31.46,
+DYD_Classroom,classroom,Fans,5.0,4,cooling,0.5,6.0,0.22,2.64,"watt as given in source (5w) - unusually low for a fan, verify"
+DYD_Classroom,classroom,Network Switch,2.75,1,neutral,24.0,24.0,1.45,1.45,
+DYD_Classroom,classroom,Screen Display,313.0,1,neutral,1.8,3.0,12.39,20.66,
+DYD_Classroom,classroom,Lamps,10.0,8,lighting,4.8,6.0,8.45,10.56,
+DYD_Classroom,classroom,Camera,5.5,1,neutral,1.8,3.0,0.22,0.36,
+DYD_Conference_Hall,conference_hall,Computer,65.0,2,neutral,3.3,5.5,9.44,15.73,
+DYD_Conference_Hall,conference_hall,Fans,5.0,4,cooling,0.5,6.0,0.22,2.64,"watt as given in source (5w) - unusually low for a fan, verify"
+DYD_Conference_Hall,conference_hall,Network Switch,2.75,1,neutral,24.0,24.0,1.45,1.45,
+DYD_Conference_Hall,conference_hall,Screen Display,313.0,1,neutral,1.8,3.0,12.39,20.66,
+DYD_Conference_Hall,conference_hall,Lamps,10.0,8,lighting,4.8,6.0,8.45,10.56,
+DYD_Conference_Hall,conference_hall,Camera,5.5,1,neutral,1.8,3.0,0.22,0.36,

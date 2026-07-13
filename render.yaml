@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: effigence
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python train_model.py
+    startCommand: gunicorn brain:app --workers 1 --threads 8 --bind 0.0.0.0:$PORT
+    envVars:
+      - key: DEMO_MODE
+        value: "1"
+      - key: PYTHON_VERSION
+        value: "3.11.9"

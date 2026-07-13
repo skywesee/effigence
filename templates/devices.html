@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro">
+  <h1>Your devices</h1>
+  <p>What's in each room, and what it's using right now.</p>
+</section>
+
+<section id="spotlight"></section>
+
+<div class="ef-grid-2">
+  <section class="ef-card">
+    <div class="ef-card-head"><h3>Where your power goes</h3></div>
+    <div class="ef-card-body"><div class="ef-chart-box"><canvas id="breakdownChart"></canvas></div></div>
+  </section>
+  <section class="ef-card">
+    <div class="ef-card-head"><h3>By type</h3></div>
+    <div class="ef-card-body" id="cats"></div>
+  </section>
+</div>
+
+<div class="ef-card-head" style="padding-left:0">
+  <h3>Rooms &amp; devices</h3>
+  <div style="display:flex;gap:8px">
+    <button class="ef-btn secondary" id="addRoomBtn"><span data-icon="plus" data-size="16" style="display:inline-flex"></span> Room</button>
+    <button class="ef-btn" id="addDevBtn"><span data-icon="plus" data-size="16" style="display:inline-flex"></span> Device</button>
+  </div>
+</div>
+<div id="rooms" style="display:flex;flex-direction:column;gap:16px;margin-top:12px"></div>
+<div id="roomsState"></div>
+
+<div class="ef-card-head" style="padding-left:0;margin-top:8px"><h3>On right now</h3><span class="ef-mono" id="applMeta"></span></div>
+<div class="ef-dev-grid" id="appls" style="margin-top:12px"></div>
+<div id="applState"></div>
+{% endblock %}
+
+{% block script %}
+<script>
+let breakdownChart, lastBreak=[], CATALOG=null, HOME={rooms:[],devices:[]};
+const CATS=[['heating','Heating'],['cooling','Cooling'],['lighting','Lights'],['neutral','Appliance']];
+async function catalog(){ if(!CATALOG) CATALOG=await EF.fetchJSON('/api/catalog'); return CATALOG; }
+
+async function refresh(){
+  try{
+    const [home,appls,breakdown]=await Promise.all([EF.fetchJSON('/api/home'),EF.fetchJSON('/api/appliances'),EF.fetchJSON('/api/breakdown')]);
+    HOME=home; lastBreak=breakdown;
+    renderSpotlight(appls); renderRooms(home); renderAppliances(appls); renderCats(breakdown); renderChart(breakdown);
+  }catch(e){ EF.state(document.getElementById('roomsState'),'error'); }
+}
+
+function renderSpotlight(appls){
+  const el=document.getElementById('spotlight');
+  if(!appls.length){ el.innerHTML=''; return; }
+  const total=appls.reduce((a,x)=>a+x.watts,0)||1, top=appls[0], share=Math.round(top.watts/total*100);
+  const much=share>=50?'about half':share>=33?'about a third':'the most';
+  el.innerHTML='<div class="ef-hero-card"><div class="eyebrow">Right now</div>'+
+    '<h2>'+EF.esc(top.label)+' is using '+much+' of your power</h2>'+
+    '<p>'+EF.esc(top.tip)+'</p></div>';
+}
+
+function catName(c){ const f=CATS.find(x=>x[0]===c); return f?f[1]:'Appliance'; }
+function renderRooms(home){
+  const el=document.getElementById('rooms'), st=document.getElementById('roomsState');
+  if(!home.rooms.length){ el.innerHTML=''; EF.state(st,'empty',{icon:'devices',t:'No rooms yet',p:'Add a room, then put some devices in it.'}); return; }
+  st.innerHTML='';
+  el.innerHTML=home.rooms.map(rm=>{
+    const devs=home.devices.filter(d=>d.room_id===rm.id);
+    let status;
+    if(rm.waiting){ status='<span class="ef-waitbadge">'+EF.svg('clock',13)+' waiting for first reading</span>'; }
+    else{ const b=EF.band(+rm.eco); status='<span class="ef-badge" style="'+EF.toneStyle(b.tone)+'"><span class="bdot"></span>'+(+rm.kwh).toFixed(1)+' units · '+b.label+'</span>'; }
+    const rows=devs.length?devs.map(d=>{
+      const w=d.watts*(d.quantity||1);
+      return '<div class="ef-row" style="padding:10px 0"><div style="min-width:0"><div class="lbl">'+EF.esc(d.name)+(d.quantity>1?' ×'+d.quantity:'')+'</div>'+
+        '<div class="sub">'+EF.esc(d.cat_label||catName(d.category))+' · '+w+' W'+(d.essential?' · always needed':'')+'</div></div>'+
+        '<div style="display:flex;gap:6px"><button class="ef-iconbtn sm" data-edit="'+d.id+'" aria-label="Edit '+EF.esc(d.name)+'">'+EF.svg('edit',16)+'</button>'+
+        '<button class="ef-iconbtn sm" data-del="'+d.id+'" data-name="'+EF.esc(d.name)+'" aria-label="Remove '+EF.esc(d.name)+'">'+EF.svg('trash',16)+'</button></div></div>';
+    }).join(''):'<p class="sub" style="margin:8px 0 0">No devices here yet.</p>';
+    return '<section class="ef-card"><div class="ef-card-head"><h3>'+EF.esc(rm.name)+'</h3>'+
+      '<div style="display:flex;align-items:center;gap:8px">'+status+
+      '<button class="ef-iconbtn sm" data-editroom="'+rm.id+'" data-name="'+EF.esc(rm.name)+'" aria-label="Rename room">'+EF.svg('edit',16)+'</button>'+
+      '<button class="ef-iconbtn sm" data-delroom="'+rm.id+'" data-name="'+EF.esc(rm.name)+'" aria-label="Remove room">'+EF.svg('trash',16)+'</button></div></div>'+
+      '<div class="ef-card-body" style="padding-top:6px">'+rows+
+      '<button class="ef-btn secondary" style="margin-top:10px" data-addto="'+rm.id+'">'+EF.svg('plus',15)+' Add a device here</button></div></section>';
+  }).join('');
+  el.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>openDevice(b.getAttribute('data-edit'))));
+  el.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>removeDevice(b.getAttribute('data-del'),b.getAttribute('data-name'))));
+  el.querySelectorAll('[data-addto]').forEach(b=>b.addEventListener('click',()=>openDevice(null,b.getAttribute('data-addto'))));
+  el.querySelectorAll('[data-editroom]').forEach(b=>b.addEventListener('click',()=>editRoom(b.getAttribute('data-editroom'),b.getAttribute('data-name'))));
+  el.querySelectorAll('[data-delroom]').forEach(b=>b.addEventListener('click',()=>removeRoom(b.getAttribute('data-delroom'),b.getAttribute('data-name'))));
+}
+
+function renderAppliances(appls){
+  const el=document.getElementById('appls'), st=document.getElementById('applState');
+  document.getElementById('applMeta').textContent=appls.length?appls.length+' on':'';
+  if(!appls.length){ el.innerHTML=''; EF.state(st,'empty',{icon:'plug',t:'Nothing is on',p:'Devices show here when they switch on.'}); return; }
+  st.innerHTML='';
+  el.innerHTML=appls.map(a=>{const col=EF.cssVar(a.color.replace('var(','').replace(')',''));
+    return '<div class="ef-dev"><div class="ef-dev-top"><span class="ef-dev-ic" style="background:'+col+'22;color:'+col+'">'+EF.svg('plug',20)+'</span>'+
+      '<div style="flex:1;min-width:0"><div class="ef-dev-name">'+EF.esc(a.label)+'</div><div class="ef-meter">'+EF.esc(a.cat_label)+'</div></div>'+
+      '<span class="ef-badge" style="background:'+col+'22;color:'+col+'"><span class="bdot"></span>'+(a.watts>=1000?(a.watts/1000).toFixed(1)+' kW':Math.round(a.watts)+' W')+'</span></div>'+
+      '<div class="ef-dev-tip">'+EF.svg('tip',15)+'<span>'+EF.esc(a.tip)+'</span></div></div>';}).join('');
+}
+function renderCats(rows){
+  const el=document.getElementById('cats');
+  if(!rows.length){ EF.state(el,'empty',{icon:'spark',t:'Nothing on yet',p:'This fills in when things switch on.'}); return; }
+  const max=Math.max.apply(null,rows.map(r=>r.value))||1;
+  el.innerHTML='<div style="display:flex;flex-direction:column;gap:14px">'+rows.map(r=>{const col=EF.cssVar(r.color.replace('var(','').replace(')',''));
+    return '<div><div style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="lbl">'+EF.esc(r.label)+'</span>'+
+      '<span class="ef-mono">'+(r.value>=1000?(r.value/1000).toFixed(2)+' kW':Math.round(r.value)+' W')+'</span></div>'+
+      '<div class="ef-progress"><i style="width:'+Math.max(4,r.value/max*100)+'%;background:'+col+'"></i></div></div>';}).join('')+'</div>';
+}
+function renderChart(rows){
+  const el=document.getElementById('breakdownChart');
+  if(!rows.length){ if(breakdownChart){breakdownChart.destroy();breakdownChart=null;} return; }
+  const data={labels:rows.map(r=>r.label),datasets:[{data:rows.map(r=>+(r.value/1000).toFixed(2)),
+    backgroundColor:rows.map(r=>EF.cssVar(r.color.replace('var(','').replace(')',''))),borderRadius:4,maxBarThickness:48}]};
+  const opts=EF.baseChartOpts();opts.plugins.tooltip.callbacks={label:c=>c.parsed.y+' kW'};
+  if(!breakdownChart) breakdownChart=new Chart(el,{type:'bar',data,options:opts});
+  else{breakdownChart.data=data;breakdownChart.options=opts;breakdownChart.update();}
+}
+
+/* ---- Rooms ---- */
+function openAddRoom(){
+  EF.modal({title:'Add a room',
+    body:'<div class="ef-field"><label for="rn">Room name</label><input class="ef-input" id="rn" placeholder="e.g. Study"></div>',
+    foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>Add</button>',
+    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async()=>{
+      const name=bd.querySelector('#rn').value.trim(); if(!name){EF.toast('Give it a name first','alert');return;}
+      try{ const r=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}); if(!r.ok)throw 0; close(); EF.toast('Added '+name,'check'); refresh(); }
+      catch(e){ EF.toast("Couldn't add room",'alert'); }
+    }); setTimeout(()=>bd.querySelector('#rn').focus(),50); }});
+}
+function editRoom(id,name){
+  EF.modal({title:'Rename room',
+    body:'<div class="ef-field"><label for="rn">Room name</label><input class="ef-input" id="rn" value="'+EF.esc(name)+'"></div>',
+    foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>Save</button>',
+    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async()=>{
+      const nn=bd.querySelector('#rn').value.trim(); if(!nn)return;
+      try{ const r=await fetch('/api/rooms/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nn})}); if(!r.ok)throw 0; close(); EF.toast('Renamed','check'); refresh(); }catch(e){ EF.toast("Couldn't save",'alert'); }
+    }); }});
+}
+function removeRoom(id,name){
+  EF.modal({title:'Remove '+name+'?',
+    body:'<p style="margin:0;color:var(--fg-2)">This removes <b>'+EF.esc(name)+'</b> and the devices in it. You can add it back anytime.</p>',
+    foot:'<button class="ef-btn ghost" data-close>Keep it</button><button class="ef-btn danger" data-del>Remove</button>',
+    onMount(bd,close){ bd.querySelector('[data-del]').addEventListener('click',async()=>{
+      try{ const r=await fetch('/api/rooms/'+id,{method:'DELETE'}); if(!r.ok)throw 0; close(); EF.toast('Removed '+name,'check'); refresh(); }catch(e){ EF.toast("Couldn't remove",'alert'); }
+    }); }});
+}
+
+/* ---- Add / edit device (proper form) ---- */
+async function openDevice(id, presetRoom){
+  const cat=await catalog();
+  const dev = id ? HOME.devices.find(d=>d.id===id) : null;
+  const rooms = HOME.rooms;
+  const val = dev || {name:'',room_id:presetRoom||(rooms[0]&&rooms[0].id)||'',category:'neutral',watts:100,quantity:1,essential:false};
+  const roomOpts = rooms.map(r=>'<option value="'+r.id+'"'+(r.id===val.room_id?' selected':'')+'>'+EF.esc(r.name)+'</option>').join('')+'<option value="__new__">＋ New room…</option>';
+  const catOpts = CATS.map(c=>'<option value="'+c[0]+'"'+(c[0]===val.category?' selected':'')+'>'+c[1]+'</option>').join('');
+  const pickOpts = '<option value="">Pick a common one…</option>'+cat.map(a=>'<option value="'+a.name+'">'+EF.esc(a.label)+' ('+a.watts+' W)</option>').join('');
+  const body=
+    (!id?'<div class="ef-field"><label for="pick">Quick add</label><select class="ef-select-el" id="pick">'+pickOpts+'</select><span class="hint">Or fill it in yourself below.</span></div>':'')+
+    '<div class="ef-field"><label for="dn">Name</label><input class="ef-input" id="dn" value="'+EF.esc(val.name)+'" placeholder="e.g. Space heater"></div>'+
+    '<div class="ef-field"><label for="rm">Room</label><select class="ef-select-el" id="rm">'+roomOpts+'</select>'+
+      '<input class="ef-input" id="newroom" placeholder="New room name" style="display:none;margin-top:8px"></div>'+
+    '<div style="display:flex;gap:12px"><div class="ef-field" style="flex:1"><label for="cat">Type</label><select class="ef-select-el" id="cat">'+catOpts+'</select></div>'+
+      '<div class="ef-field" style="width:110px"><label for="watts">Watts</label><input class="ef-input" id="watts" type="number" min="0" value="'+val.watts+'"></div>'+
+      '<div class="ef-field" style="width:90px"><label for="qty">How many</label><input class="ef-input" id="qty" type="number" min="1" value="'+(val.quantity||1)+'"></div></div>'+
+    '<div class="ef-row"><div><div class="lbl">Always needed</div><div class="sub">Keep it on even when the room’s empty (like a fridge).</div></div>'+
+      '<button class="ef-switch '+(val.essential?'on':'')+'" id="ess" role="switch" aria-checked="'+!!val.essential+'"></button></div>';
+  EF.modal({title:id?'Edit device':'Add a device', body,
+    foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>'+(id?'Save':'Add')+'</button>',
+    onMount(bd,close){
+      const rmSel=bd.querySelector('#rm'), newroom=bd.querySelector('#newroom');
+      rmSel.addEventListener('change',()=>{ newroom.style.display = rmSel.value==='__new__'?'block':'none'; });
+      const ess=bd.querySelector('#ess'); ess.addEventListener('click',()=>{ const on=!ess.classList.contains('on'); ess.classList.toggle('on',on); ess.setAttribute('aria-checked',on); });
+      const pick=bd.querySelector('#pick');
+      if(pick) pick.addEventListener('change',()=>{ const a=cat.find(x=>x.name===pick.value); if(!a)return;
+        bd.querySelector('#dn').value=a.label; bd.querySelector('#cat').value=a.category; bd.querySelector('#watts').value=a.watts; bd.querySelector('#ess').classList.toggle('on',a.essential); });
+      bd.querySelector('[data-save]').addEventListener('click',async()=>{
+        const name=bd.querySelector('#dn').value.trim(); if(!name){EF.toast('Add a name first','alert');return;}
+        let room_id=rmSel.value;
+        try{
+          if(room_id==='__new__'){ const rn=newroom.value.trim(); if(!rn){EF.toast('Name the new room','alert');return;}
+            const rr=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:rn})}); if(!rr.ok)throw 0; room_id=(await rr.json()).id; }
+          const payload={name, room_id, category:bd.querySelector('#cat').value, watts:+bd.querySelector('#watts').value||0, quantity:+bd.querySelector('#qty').value||1, essential:ess.classList.contains('on')};
+          const url=id?'/api/devices/'+id:'/api/devices', method=id?'PUT':'POST';
+          const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); if(!r.ok)throw 0;
+          close(); EF.toast(id?'Saved':'Added '+name,'check'); refresh();
+        }catch(e){ EF.toast("Couldn't save that",'alert'); }
+      });
+    }});
+}
+function removeDevice(id,name){
+  EF.modal({title:'Remove '+name+'?',
+    body:'<p style="margin:0;color:var(--fg-2)">Remove <b>'+EF.esc(name)+'</b> from this room?</p>',
+    foot:'<button class="ef-btn ghost" data-close>Keep it</button><button class="ef-btn danger" data-del>Remove</button>',
+    onMount(bd,close){ bd.querySelector('[data-del]').addEventListener('click',async()=>{
+      try{ const r=await fetch('/api/devices/'+id,{method:'DELETE'}); if(!r.ok)throw 0; close(); EF.toast('Removed '+name,'check'); refresh(); }catch(e){ EF.toast("Couldn't remove",'alert'); }
+    }); }});
+}
+
+document.getElementById('addRoomBtn').addEventListener('click', openAddRoom);
+document.getElementById('addDevBtn').addEventListener('click', ()=>openDevice(null));
+window.EF_onTheme=()=>renderChart(lastBreak);
+refresh(); setInterval(refresh,3000);
+</script>
+{% endblock %}

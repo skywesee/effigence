@@ -1,0 +1,88 @@
+{
+  "appliances": {
+    "heater":            { "watts": 2000, "category": "heating", "tier": 1, "essential": false },
+    "heater_blower":     { "watts": 2000, "category": "heating", "tier": 1, "essential": false },
+    "geyser":            { "watts": 2000, "category": "heating", "tier": 1, "essential": false },
+    "electric_blanket":  { "watts": 250,  "category": "heating", "tier": 1, "essential": false },
+    "refrigerator":      { "watts": 180,  "category": "neutral", "tier": 3, "essential": true },
+    "ceiling_fan":       { "watts": 75,   "category": "cooling", "tier": 1, "essential": false },
+    "cooler":            { "watts": 200,  "category": "cooling", "tier": 1, "essential": false },
+    "led_bulb":          { "watts": 10,   "category": "lighting", "tier": 3, "essential": false },
+    "tv":                { "watts": 120,  "category": "neutral", "tier": 3, "essential": false },
+    "wifi_router":       { "watts": 10,   "category": "neutral", "tier": 3, "essential": true },
+    "washing_machine":   { "watts": 600,  "category": "neutral", "tier": 2, "essential": false },
+    "induction_cooktop": { "watts": 1800, "category": "neutral", "tier": 2, "essential": false },
+    "laptop":            { "watts": 65,   "category": "neutral", "tier": 3, "essential": false },
+    "mobile_charger":    { "watts": 10,   "category": "neutral", "tier": 3, "essential": false },
+    "water_motor":       { "watts": 750,  "category": "neutral", "tier": 4, "essential": false },
+    "mixer_grinder":     { "watts": 500,  "category": "neutral", "tier": 4, "essential": false }
+  },
+  "institutional_categories": {
+    "instrument":   { "category": "neutral", "typical_daily_hrs_summer": 3.0, "typical_daily_hrs_winter": 1.8 },
+    "computer":     { "category": "neutral", "typical_daily_hrs_summer": 5.5, "typical_daily_hrs_winter": 3.3 },
+    "fabrication":  { "category": "neutral", "typical_daily_hrs_summer": 1.5, "typical_daily_hrs_winter": 0.9 },
+    "lighting":     { "category": "lighting", "typical_daily_hrs_summer": 6.0, "typical_daily_hrs_winter": 4.8 },
+    "av":           { "category": "neutral", "typical_daily_hrs_summer": 3.0, "typical_daily_hrs_winter": 1.8 },
+    "infra":        { "category": "neutral", "typical_daily_hrs_summer": 24.0, "typical_daily_hrs_winter": 24.0 },
+    "cooling":      { "category": "cooling", "typical_daily_hrs_summer": 6.0, "typical_daily_hrs_winter": 0.5 },
+    "_note": "Reference only - not yet wired into decide()/predict_kwh. See effigence_institutional.csv for the real audit this was derived from."
+  },
+  "constants": {
+    "emission_factor_kg_per_kwh": 0.73,
+    "kg_co2_per_tree_month": 21,
+    "tariff_rupees_per_kwh": 6.0,
+    "currency_code": "INR",
+    "hdd_base_c": 18,
+    "cdd_base_c": 24,
+    "daylight_ref_hrs": 12,
+    "institutional_working_days_per_month": 22,
+    "household_days_per_month": 31
+  },
+  "location": {
+    "city": "Srinagar",
+    "latitude": 34.0837,
+    "longitude": 74.7973
+  },
+  "seasons": {
+    "winter_months": [12, 1, 2],
+    "summer_months": [6, 7, 8]
+  },
+  "peak_hours": [18, 19, 20, 21],
+  "room_preferences": {
+    "living_room": {
+      "evening_occupied": { "lights": "on", "temp_c": 22 },
+      "empty":            { "lights": "off", "heater": "off" }
+    },
+    "bedroom": {
+      "night_occupied": { "lights": "dim", "temp_c": 20 },
+      "empty":          { "lights": "off", "heater": "off" }
+    },
+    "kitchen": {
+      "occupied":         { "lights": "on" },
+      "empty":            { "lights": "off", "heater": "off" }
+    },
+    "default": {
+      "empty": { "lights": "off", "heater": "off" }
+    }
+  },
+  "eco_score_labels": {
+    "90": "Excellent",
+    "70": "Good",
+    "50": "Fair",
+    "0": "Needs attention"
+  },
+  "tip_templates": {
+    "room_empty": "Room empty - switching off {device} saves about {kwh} kWh.",
+    "heating_peak": "Heater running in a peak-tariff hour - deferring saves about Rs {rupees}.",
+    "enough_daylight": "Plenty of daylight in {room} right now - switching off {device} instead of running it unnecessarily.",
+    "high_month": "Predicted bill is {pct}% over your goal - main driver is {device}.",
+    "good_job": "Nice - you saved {kwh} kWh this period, about {trees} tree-months of CO2.",
+    "override_stopped": "Noticed you keep turning {device} back on in {room} - I've stopped suggesting we switch it off there.",
+    "pattern_insight": "{room} is usually quiet around this time too - {pct}% occupied historically."
+  },
+  "learning": {
+    "override_threshold": 3,
+    "override_window_minutes": 30,
+    "pattern_min_samples": 5
+  }
+}

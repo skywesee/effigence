@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro">
+  <h1>Assistant</h1>
+  <p>Ask about your energy — I'll answer with your real numbers.</p>
+</section>
+
+<section class="ef-card">
+  <div class="ef-card-body">
+    <div class="ef-chat">
+      <div class="ef-chat-log" id="log" aria-live="polite"></div>
+      <div class="ef-chips" id="chips"></div>
+      <form id="form" style="display:flex;gap:8px;flex-wrap:nowrap" autocomplete="off">
+        <input id="q" class="ef-chat-input" placeholder="Type a question…" aria-label="Ask a question">
+        <button class="ef-btn" type="submit">Ask</button>
+      </form>
+      <div class="ef-note"><span data-icon="tip" data-size="14" style="display:inline-flex"></span>
+        Answers come from your live readings — not a language model.</div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+const KEYMAP=[
+  {id:'peak',keys:['peak','price','tariff','expensive','cost more','when']},
+  {id:'biggest',keys:['biggest','most','highest','using','draw','hog']},
+  {id:'carbon',keys:['carbon','co2','emission','footprint','planet','tree']},
+  {id:'save',keys:['save','saving','reduce','lower','cut','tip','waste','help']},
+  {id:'summary',keys:['how','doing','summary','overview','today','now','status']}
+];
+function pushMsg(who,text){
+  const log=document.getElementById('log');
+  const wrap=document.createElement('div');wrap.className='ef-msg '+who;
+  wrap.innerHTML='<span class="av">'+EF.svg(who==='bot'?'assistant':'check',16)+'</span><div class="bubble">'+EF.esc(text)+'</div>';
+  log.appendChild(wrap); log.scrollTop=log.scrollHeight;
+}
+async function ask(intent,label){
+  if(label) pushMsg('user',label);
+  try{ const r=await EF.fetchJSON('/api/assistant?intent='+encodeURIComponent(intent)); setTimeout(()=>pushMsg('bot',r.reply),180); }
+  catch(e){ pushMsg('bot',"I couldn't reach the readings just now — try again in a moment."); }
+}
+function intentFor(text){
+  const t=text.toLowerCase();
+  for(const m of KEYMAP){ if(m.keys.some(k=>t.includes(k))) return m.id; }
+  return 'summary';
+}
+let PROMPTS=[];
+async function init(){
+  try{
+    const r=await EF.fetchJSON('/api/assistant?intent=summary'); PROMPTS=r.prompts||[];
+    document.getElementById('chips').innerHTML=PROMPTS.map(p=>'<button class="ef-chip" data-i="'+p.id+'">'+EF.svg('spark',14)+EF.esc(p.q)+'</button>').join('');
+    document.querySelectorAll('#chips .ef-chip').forEach(b=>b.addEventListener('click',()=>{
+      const p=PROMPTS.find(x=>x.id===b.getAttribute('data-i')); ask(p.id,p.q);
+    }));
+    pushMsg('bot',"Hi! I’m your energy companion. "+r.reply);
+  }catch(e){
+    pushMsg('bot',"Hi! I’m your energy companion. I can’t see your readings just yet — once your home starts reporting in, ask me anything and I’ll answer with your real numbers.");
+  }
+}
+document.getElementById('form').addEventListener('submit',e=>{
+  e.preventDefault(); const inp=document.getElementById('q'),v=inp.value.trim(); if(!v) return;
+  ask(intentFor(v),v); inp.value='';
+});
+init();
+</script>
+{% endblock %}

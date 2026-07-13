@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro">
+  <h1>Rewards</h1>
+  <p>Turn everyday saving into progress. Hit milestones to earn badges.</p>
+</section>
+
+<div class="ef-grid-2">
+  <section class="ef-card">
+    <div class="ef-card-body">
+      <div class="ef-hero">
+        <div class="ef-hero-ring"><canvas id="ring" width="120" height="120" style="width:120px;height:120px"></canvas></div>
+        <div>
+          <div class="ef-hero-num"><span id="score">0</span><span style="font-size:var(--text-xl);color:var(--fg-2)">/100</span></div>
+          <div class="ef-hero-sub" id="scoreSub">across your places.</div>
+          <div style="margin-top:12px;max-width:320px">
+            <div class="ef-progress" id="nextBar"><i style="width:0%"></i></div>
+            <div class="ef-note" style="margin-top:6px" id="nextText"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="ef-card">
+    <div class="ef-card-head"><h3>Rewards earned</h3></div>
+    <div class="ef-card-body" id="earned"></div>
+  </section>
+</div>
+
+<section class="ef-card">
+  <div class="ef-card-head"><h3>Milestones</h3></div>
+  <div class="ef-card-body"><div class="ef-miles" id="miles"></div></div>
+</section>
+
+<section class="ef-card">
+  <div class="ef-card-head"><h3>Score by place</h3></div>
+  <div class="ef-card-body" id="places"></div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+const MILES=[
+  {min:50,name:'Getting started',sub:'Reached an eco-score of 50',icon:'spark'},
+  {min:65,name:'Energy aware',sub:'Reached an eco-score of 65',icon:'gauge'},
+  {min:78,name:'Eco saver',sub:'Reached an eco-score of 78',icon:'leaf'},
+  {min:90,name:'Climate champion',sub:'Reached an eco-score of 90',icon:'rewards'}
+];
+let celebrated = null;
+async function refresh(){
+  try{ const [summary,latest]=await Promise.all([EF.fetchJSON('/api/summary'),EF.fetchJSON('/api/latest')]);
+    if(!summary.places){ document.getElementById('scoreSub').textContent='Your score appears once your first readings come in — check back soon!'; }
+    render(summary,latest);
+    // celebratory moment when a new milestone is reached
+    const reached=[50,65,78,90].filter(m=>summary.eco>=m).length;
+    if(celebrated!==null && reached>celebrated){ EF.toast('New badge unlocked! 🏅','star'); }
+    celebrated=reached;
+  }catch(e){ EF.state(document.getElementById('places'),'error'); }
+}
+function ring(score){
+  const c=document.getElementById('ring'),x=c.getContext('2d'),cx=60,cy=60,r=50;
+  x.clearRect(0,0,120,120); x.lineWidth=12; x.lineCap='round';
+  x.strokeStyle=EF.cssVar('--bg-inset'); x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.stroke();
+  const col=score>=76?EF.cssVar('--success'):score>=52?EF.cssVar('--warning'):EF.cssVar('--danger');
+  x.strokeStyle=col; x.beginPath(); x.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*(score/100)); x.stroke();
+  x.fillStyle=EF.cssVar('--fg-1'); x.font='600 26px "IBM Plex Mono"'; x.textAlign='center'; x.textBaseline='middle';
+  x.fillText(score,cx,cy);
+}
+function render(s,latest){
+  const score=s.places?s.eco:0;
+  document.getElementById('score').textContent=score;
+  document.getElementById('scoreSub').textContent='average across your '+(s.places||0)+' places · '+(s.trees||0)+' tree-months saved so far.';
+  ring(score);
+  const next=MILES.find(m=>score<m.min);
+  const nb=document.getElementById('nextBar');
+  if(next){ nb.querySelector('i').style.width=Math.round(score/next.min*100)+'%';
+    document.getElementById('nextText').textContent=(next.min-score)+' points to “'+next.name+'”'; }
+  else{ nb.querySelector('i').style.width='100%'; document.getElementById('nextText').textContent='All milestones reached — nicely done!'; }
+  // milestones
+  document.getElementById('miles').innerHTML=MILES.map(m=>{const on=score>=m.min;
+    return '<div class="ef-mile '+(on?'on':'')+'"><span class="mi">'+EF.svg(on?'check':m.icon,18)+'</span>'+
+      '<div><div class="mt">'+m.name+'</div><div class="ms">'+m.sub+'</div></div>'+
+      '<span class="tag">'+(on?'Earned':'Locked')+'</span></div>';}).join('');
+  // earned rewards
+  const earnedCount=MILES.filter(m=>score>=m.min).length;
+  document.getElementById('earned').innerHTML=
+    '<div class="ef-dev-metrics" style="gap:24px"><div class="m"><div class="k">'+earnedCount+'</div><div class="l">badges earned</div></div>'+
+    '<div class="m"><div class="k">'+(s.trees||0)+'</div><div class="l">tree-months saved</div></div>'+
+    '<div class="m"><div class="k">'+(s.places||0)+'</div><div class="l">places on track</div></div></div>'+
+    (earnedCount?'<div class="ef-dev-tip" style="margin-top:14px">'+EF.svg('rewards',15)+'<span>Latest badge: “'+MILES.filter(m=>score>=m.min).slice(-1)[0].name+'”. Keep it up to unlock the next one.</span></div>':'');
+  // per place
+  const el=document.getElementById('places');
+  if(!latest.length){el.innerHTML='<div class="ef-empty" style="padding:24px">'+EF.svg('rewards',22)+'<div>No places yet.</div></div>';return;}
+  el.innerHTML='<div style="display:flex;flex-direction:column;gap:14px">'+latest.slice().sort((a,b)=>b.eco_score-a.eco_score).map(r=>{
+    const g=EF.gradeFor(+r.eco_score),tone=(+r.eco_score>=76?'':(+r.eco_score>=52?'warn':'bad'));
+    return '<div style="display:flex;align-items:center;gap:12px"><span class="ef-grade" style="background:var(--grade-'+g.toLowerCase()+')">'+g+'</span>'+
+      '<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="ef-place">'+EF.esc(r.label)+'</span><span class="ef-mono">'+r.eco_score+'/100</span></div>'+
+      '<div class="ef-progress '+tone+'"><i style="width:'+r.eco_score+'%"></i></div></div></div>';}).join('')+'</div>';
+}
+window.EF_onTheme=refresh;
+refresh(); setInterval(refresh,3000);
+</script>
+{% endblock %}

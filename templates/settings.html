@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro">
+  <h1>Settings</h1>
+  <p>Make Effigence yours.</p>
+</section>
+<div id="wrap"></div>
+{% endblock %}
+
+{% block script %}
+<script>
+let S=null;
+async function load(){
+  const wrap=document.getElementById('wrap');
+  wrap.innerHTML='<section class="ef-card"><div id="ld"></div></section>';
+  EF.state(document.getElementById('ld'),'loading',{t:'Loading your settings…',p:'One moment.'});
+  try{ S=await EF.fetchJSON('/api/settings'); render(); }
+  catch(e){ EF.state(document.getElementById('ld'),'error'); }
+}
+function card(title, innerHTML){
+  return '<section class="ef-card"><div class="ef-card-head"><h3>'+title+'</h3></div>'+
+    '<div class="ef-card-body" style="display:flex;flex-direction:column;gap:16px">'+innerHTML+'</div></section>';
+}
+function render(){
+  const n=S.notify||{};
+  const rooms=(S.rooms&&S.rooms.length)?S.rooms:[];
+  const ov=S.room_prefs||{};
+  const roomHTML = rooms.length ? rooms.map(r=>{
+    const o=ov[r]||{}; const comfort=(o.comfort_temp!=null)?o.comfort_temp:((S.room_defaults||{})[r]||21); const auto=('auto_off' in o)?o.auto_off:true;
+    return '<div style="display:flex;flex-direction:column;gap:12px">'+
+      '<div class="lbl" style="text-transform:capitalize">'+EF.esc(r)+'</div>'+
+      '<div class="ef-row" style="border:none;padding:0"><div><div class="lbl" style="font-weight:400">Comfortable temperature</div><div class="sub">Above this, ease off the heating.</div></div>'+
+        '<input class="ef-input" style="width:90px" type="number" min="10" max="30" data-comfort="'+EF.esc(r)+'" value="'+comfort+'"></div>'+
+      '<div class="ef-row" style="padding:0"><div><div class="lbl" style="font-weight:400">Switch off when empty</div><div class="sub">Turn off non-essential things when nobody’s in.</div></div>'+
+        '<button class="ef-switch '+(auto?'on':'')+'" data-autooff="'+EF.esc(r)+'" role="switch" aria-checked="'+auto+'"></button></div></div>';
+  }).join('<div style="height:1px;background:var(--border-1)"></div>') : '<p class="sub" style="margin:0">Add a room on the Devices screen and it’ll show here.</p>';
+
+  document.getElementById('wrap').innerHTML=
+    card('Your home',
+      '<div class="ef-field"><label for="home">Home name</label><input class="ef-input" id="home" value="'+EF.esc(S.home_name||'My home')+'" maxlength="40"></div>'+
+      '<div class="ef-field"><label for="tariff">Price per unit (₹)</label><input class="ef-input" id="tariff" type="number" step="0.1" min="0" value="'+(S.tariff!=null?S.tariff:'')+'" placeholder="'+S.kb_tariff+'"><span class="hint">Turns energy into rupees. Blank = default (₹'+S.kb_tariff+').</span></div>')+
+    card('Nudges',
+      '<div class="ef-row" style="padding:0"><div><div class="lbl">Money-saving tips</div><div class="sub">Heads-ups when something’s worth changing.</div></div><button class="ef-switch '+(n.tips?'on':'')+'" id="n_tips" role="switch" aria-checked="'+(!!n.tips)+'"></button></div>'+
+      '<div class="ef-row" style="padding:0"><div><div class="lbl">Milestone cheers</div><div class="sub">A little celebration when you hit a goal.</div></div><button class="ef-switch '+(n.milestones?'on':'')+'" id="n_miles" role="switch" aria-checked="'+(!!n.milestones)+'"></button></div>')+
+    card('How your rooms behave', roomHTML)+
+    '<div style="display:flex;gap:10px;justify-content:flex-end"><button class="ef-btn ghost" id="reset">Reset</button><button class="ef-btn" id="save">Save changes</button></div>';
+
+  ['n_tips','n_miles'].forEach(id=>document.getElementById(id).addEventListener('click',e=>toggle(e.currentTarget)));
+  document.querySelectorAll('[data-autooff]').forEach(b=>b.addEventListener('click',e=>toggle(e.currentTarget)));
+  document.getElementById('save').addEventListener('click',save);
+  document.getElementById('reset').addEventListener('click',reset);
+}
+function toggle(el){ const on=!el.classList.contains('on'); el.classList.toggle('on',on); el.setAttribute('aria-checked',on); }
+async function save(){
+  const room_prefs={};
+  document.querySelectorAll('[data-comfort]').forEach(inp=>{const r=inp.getAttribute('data-comfort');room_prefs[r]=room_prefs[r]||{};room_prefs[r].comfort_temp=parseFloat(inp.value)||((S.room_defaults||{})[r]||21);});
+  document.querySelectorAll('[data-autooff]').forEach(b=>{const r=b.getAttribute('data-autooff');room_prefs[r]=room_prefs[r]||{};room_prefs[r].auto_off=b.classList.contains('on');});
+  const patch={home_name:document.getElementById('home').value, tariff:document.getElementById('tariff').value,
+    notify:{tips:document.getElementById('n_tips').classList.contains('on'), milestones:document.getElementById('n_miles').classList.contains('on')}, room_prefs};
+  try{ const r=await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)}); if(!r.ok)throw 0; S=await r.json(); render(); EF.toast('Saved','check'); }
+  catch(e){ EF.toast("Couldn't save",'alert'); }
+}
+function reset(){
+  EF.modal({title:'Reset to defaults?', body:'<p style="margin:0;color:var(--fg-2)">Clears your custom tariff and room settings. Your devices stay as they are.</p>',
+    foot:'<button class="ef-btn ghost" data-close>Keep mine</button><button class="ef-btn danger" id="doReset">Reset</button>',
+    onMount(bd,close){ bd.querySelector('#doReset').addEventListener('click',async()=>{ await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tariff:'',room_prefs:{}})}); close(); EF.toast('Back to defaults','check'); load(); }); }});
+}
+load();
+</script>
+{% endblock %}

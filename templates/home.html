@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+<section id="hero"><div class="ef-hero-card ef-skel" style="height:150px"></div></section>
+
+<section class="ef-stat-grid" id="stats" aria-label="Today at a glance"></section>
+
+<div class="ef-grid-2">
+  <section class="ef-card">
+    <div class="ef-card-head"><h3>Your energy today</h3>
+      <div class="ef-filter"><select id="winSel" aria-label="Chart range">
+        <option value="20">Last 20</option><option value="60">Last 60</option><option value="0" selected>All readings</option>
+      </select></div></div>
+    <div class="ef-card-body">
+      <div id="usageTakeaway" style="margin-bottom:12px"></div>
+      <div class="ef-chart-box"><canvas id="usageChart"></canvas></div>
+      <div class="ef-legend">
+        <span><i style="background:var(--chart-1)"></i> Today</span>
+        <span><i style="background:var(--chart-6)"></i> A usual day</span>
+        <span style="margin-left:auto;font-size:var(--text-xs);color:var(--fg-3)">units (<abbr title="A unit is one kilowatt-hour — a 1,000-watt appliance running for an hour.">kWh</abbr>)</span>
+      </div>
+    </div>
+  </section>
+  <section class="ef-card">
+    <div class="ef-card-head"><h3>Worth a look</h3></div>
+    <ul class="ef-feed" id="tips" style="max-height:300px"></ul>
+    <div class="ef-card-foot"><a href="/assistant">Chat with your assistant →</a></div>
+  </section>
+</div>
+
+<section class="ef-card" id="rooms">
+  <div class="ef-card-head"><h3>Your rooms</h3><a class="ef-btn secondary" href="/devices">See what's using power</a></div>
+  <div class="ef-card-body p0">
+    <div class="ef-table-wrap">
+      <table class="ef-table">
+        <thead><tr><th scope="col">Room</th><th scope="col" class="num">Using now</th>
+          <th scope="col">How it's doing</th><th scope="col">Last hour</th><th scope="col">Status</th></tr></thead>
+        <tbody id="roomRows"></tbody>
+      </table>
+    </div>
+    <div id="roomsState"></div>
+  </div>
+  <div class="ef-card-foot" id="roomsFoot"></div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+let usageChart, lastSeries={labels:[],combined:[]}, statsBuilt=false;
+function greeting(){ const h=new Date().getHours(); return h<12?'Good morning':h<17?'Good afternoon':h<21?'Good evening':'Good night'; }
+
+async function refresh(){
+  try{
+    const [summary,latest,series,feed]=await Promise.all([
+      EF.fetchJSON('/api/summary'),EF.fetchJSON('/api/latest'),EF.fetchJSON('/api/series'),EF.fetchJSON('/api/feed')]);
+    lastSeries=series;
+    if(!latest.length){ firstRun(); return; }
+    renderHero(summary,feed); renderStats(latest,series); renderTips(feed); renderRooms(latest,series); renderUsage(series);
+  }catch(e){
+    document.getElementById('hero').innerHTML='';
+    const rs=document.getElementById('roomsState'); if(rs) EF.state(rs,'error');
+  }
+}
+function firstRun(){
+  document.getElementById('hero').innerHTML='<div class="ef-hero-card"><div class="eyebrow">'+greeting()+'</div>'+
+    '<h2>We’re just getting to know your home</h2><p>Your first readings land within a few minutes of everything running. I’ll fill this in the moment they arrive.</p></div>';
+  document.getElementById('stats').innerHTML=''; statsBuilt=false;
+  EF.state(document.getElementById('roomsState'),'empty',{icon:'home'});
+  document.getElementById('tips').innerHTML='';
+  document.getElementById('usageTakeaway').innerHTML='';
+}
+
+function renderHero(s,feed){
+  const good=s.eco>=76;
+  const tip=(feed||[]).find(r=>!String(r.message).startsWith('Nice'));
+  document.getElementById('hero').innerHTML='<div class="ef-hero-card">'+
+    '<div class="eyebrow">'+greeting()+'</div>'+
+    '<h2>'+(good?'All running smoothly':'A few easy wins today')+'</h2>'+
+    '<p>'+(tip?EF.esc(tip.message):'Nothing needs your attention right now.')+'</p>'+
+    '<span class="ef-hero-badge">'+EF.svg('leaf',13)+' Eco '+(s.eco_label||'')+'</span>'+
+    '<span class="spark">'+EF.svg('leaf',96)+'</span></div>';
+}
+
+function statShell(id,label,unit,icon,acc,live){
+  return '<div class="ef-stat"><div class="ef-stat-top"><span class="ef-stat-label">'+
+    '<span class="ef-ic" style="background:var(--acc-'+acc+'-soft);color:var(--acc-'+acc+')">'+EF.svg(icon,16)+'</span>'+label+'</span>'+
+    (live?'<span class="ef-stat-live"><i></i> Live</span>':'')+'</div><div class="ef-stat-val">'+
+    '<span class="v" id="'+id+'">0</span>'+(unit?'<span class="u">'+unit+'</span>':'')+'<span id="'+id+'_d" style="margin-left:auto"></span></div>'+
+    '<div id="'+id+'_sp"></div></div>';
+}
+function renderStats(rows,series){
+  const kwh=rows.reduce((a,r)=>a+(+r.estimated_kwh||0),0),cost=rows.reduce((a,r)=>a+(+r.cost_rupees||0),0);
+  const co2=rows.reduce((a,r)=>a+(+r.co2_kg||0),0),eco=Math.round(rows.reduce((a,r)=>a+(+r.eco_score||0),0)/rows.length);
+  const comb=series.combined||[], sp=EF.downsample(comb.length?comb:[0,0],8);
+  const base=comb.length>2?comb.slice(0,-1).reduce((a,b)=>a+b,0)/(comb.length-1):0;
+  const d=EF.pct(comb.length?comb[comb.length-1]:0,base);
+  if(!statsBuilt){
+    document.getElementById('stats').innerHTML=
+      statShell('s_kwh','Energy now','units','bolt','green',true)+
+      statShell('s_cost','Cost so far','','wallet','blue')+
+      statShell('s_eco','Eco score','/100','gauge','violet')+
+      statShell('s_co2','CO₂ now','kg','leaf','amber');
+    statsBuilt=true;
+  }
+  EF.tickUp(document.getElementById('s_kwh'),kwh,{dec:1});
+  EF.tickUp(document.getElementById('s_cost'),Math.round(cost),{prefix:'₹'});
+  EF.tickUp(document.getElementById('s_eco'),eco);
+  EF.tickUp(document.getElementById('s_co2'),co2,{dec:1});
+  document.getElementById('s_kwh_d').innerHTML=EF.deltaPill(d,true);
+  document.getElementById('s_cost_d').innerHTML=EF.deltaPill(d,true);
+  document.getElementById('s_eco_d').innerHTML=EF.labelPill(EF.band(eco).label,EF.band(eco).tone);
+  document.getElementById('s_co2_d').innerHTML=EF.deltaPill(d,true);
+  document.getElementById('s_kwh_sp').innerHTML=EF.sparkline(sp,EF.cssVar('--chart-1'),240,28);
+  document.getElementById('s_cost_sp').innerHTML=EF.sparkline(sp,EF.cssVar('--chart-2'),240,28);
+  document.getElementById('s_eco_sp').innerHTML=EF.sparkline(EF.downsample(comb.map(x=>Math.max(0,20-x)),8),EF.cssVar('--chart-3'),240,28);
+  document.getElementById('s_co2_sp').innerHTML=EF.sparkline(sp,EF.cssVar('--chart-4'),240,28);
+}
+
+function renderTips(rows){
+  const tips=rows.filter(r=>!String(r.message).startsWith('Nice')).slice(0,6);
+  const list=tips.length?tips:rows.slice(0,4), el=document.getElementById('tips');
+  if(!list.length){ el.innerHTML='<li><div class="ef-state" style="padding:28px">'+EF.svg('check',22)+'<div class="t">All calm</div><p>Nothing needs your attention — nice work.</p></div></li>'; return; }
+  el.innerHTML=list.map(r=>{const b=EF.band(+r.eco_score);
+    return '<li><span class="fi" style="'+EF.toneStyle(b.tone)+'">'+EF.svg(b.icon,16)+'</span><div style="flex:1;min-width:0">'+
+      '<div class="frow"><span class="rm">'+EF.esc(r.label)+'</span><span class="ts">'+EF.hhmm(r.timestamp)+'</span></div>'+
+      '<div class="msg">'+EF.esc(r.message)+'</div></div></li>';}).join('');
+}
+
+function renderRooms(rows,series){
+  const tb=document.getElementById('roomRows'),st=document.getElementById('roomsState'),foot=document.getElementById('roomsFoot');
+  st.innerHTML=''; foot.textContent='Your '+rows.length+' rooms · busiest first';
+  const sorted=rows.slice().sort((a,b)=>(+b.estimated_kwh)-(+a.estimated_kwh)),c1=EF.cssVar('--chart-1');
+  tb.innerHTML=sorted.map(r=>{const g=EF.gradeFor(+r.eco_score),b=EF.band(+r.eco_score),tr=EF.downsample((series.rooms&&series.rooms[r.label])||[],7);
+    return '<tr><td><div class="ef-place">'+EF.esc(r.label)+'</div></td>'+
+      '<td class="num ef-mono">'+(+r.estimated_kwh).toFixed(1)+' u</td>'+
+      '<td><span class="ef-grade" style="background:var(--grade-'+g.toLowerCase()+')" title="Energy grade '+g+'">'+g+'</span></td>'+
+      '<td>'+EF.sparkline(tr.length?tr:[0,0],c1,90,22)+'</td>'+
+      '<td><span class="ef-badge" style="'+EF.toneStyle(b.tone)+'"><span class="bdot"></span>'+b.label+'</span></td></tr>';}).join('');
+}
+
+function renderUsage(s){
+  const win=+((document.getElementById('winSel')||{}).value||0);
+  let labels=(s.labels||[]).map(EF.hhmm),comb=(s.combined||[]).slice();
+  if(win&&comb.length>win){labels=labels.slice(-win);comb=comb.slice(-win);}
+  const typ=comb.length?comb.reduce((a,b)=>a+b,0)/comb.length:0;
+  const cur=comb.length?comb[comb.length-1]:0, d=EF.pct(cur,typ);
+  const tk=document.getElementById('usageTakeaway');
+  if(d!=null&&comb.length>2){
+    const up=d>0; tk.innerHTML='<div class="ef-takeaway">'+EF.svg(up?'alert':'check',16)+'<span><b>'+Math.abs(d)+'% '+(up?'more':'less')+'</b> than usual right now.</span></div>';
+  } else tk.innerHTML='';
+  const ctx=document.getElementById('usageChart'),c1=EF.cssVar('--chart-1'),c6=EF.cssVar('--chart-6');
+  const g=ctx.getContext('2d').createLinearGradient(0,0,0,240);g.addColorStop(0,c1+'55');g.addColorStop(1,c1+'00');
+  const data={labels,datasets:[
+    {label:'Today',data:comb,borderColor:c1,backgroundColor:g,fill:true,tension:.35,pointRadius:0,borderWidth:1.8},
+    {label:'A usual day',data:comb.map(()=>typ),borderColor:c6,borderDash:[4,4],fill:false,pointRadius:0,borderWidth:1.4}]};
+  if(!usageChart) usageChart=new Chart(ctx,{type:'line',data,options:EF.baseChartOpts()});
+  else{usageChart.data=data;usageChart.options=EF.baseChartOpts();usageChart.update();}
+}
+document.getElementById('winSel').addEventListener('change',()=>renderUsage(lastSeries));
+window.EF_onTheme=()=>renderUsage(lastSeries);
+refresh(); setInterval(refresh,3000);
+</script>
+{% endblock %}

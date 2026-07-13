@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Effigence</title>
+  <meta name="description" content="Effigence — your home energy & carbon companion.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='effigence.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="{{ url_for('static', filename='effigence.js') }}"></script>
+</head>
+<body>
+{% set navitems = [
+  ('home','Home','/','home'),
+  ('energy','Energy','/energy','energy'),
+  ('forecast','Forecast','/forecast','clock'),
+  ('carbon','Carbon','/carbon','carbon'),
+  ('devices','Devices','/devices','devices'),
+  ('assistant','Assistant','/assistant','assistant'),
+  ('rewards','Rewards','/rewards','rewards')
+] %}
+<div class="ef-app">
+  <aside class="ef-sidebar">
+    <div class="ef-brand">
+      <span class="ef-logo" data-icon="bolt" data-size="15"></span>
+      <span class="ef-word">effigence<b>.</b></span>
+    </div>
+    <nav class="ef-nav" aria-label="Main">
+      <div class="ef-nav-label">Your energy</div>
+      {% for id,label,href,icon in navitems %}
+      <a class="ef-nav-item {{ 'is-active' if active==id }}" href="{{ href }}"{{ ' aria-current=page'|safe if active==id }}>
+        <span data-icon="{{ icon }}" data-size="18" style="display:inline-flex"></span>{{ label }}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="ef-sidebar-foot">
+      <a class="ef-nav-item {{ 'is-active' if active=='history' }}" href="/history"><span data-icon="history" data-size="18" style="display:inline-flex"></span>Check-up log</a>
+      <div class="ef-account">
+        <span class="ef-avatar">EF</span>
+        <div style="min-width:0">
+          <div class="ef-account-name" id="acctName">My home</div>
+          <div class="ef-account-sub" id="acctSub"><span class="ef-dot"></span> connecting…</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="ef-main">
+    <header class="ef-topbar">
+      <div class="ef-title">
+        {% if crumb %}<span class="crumb">{{ crumb }} /</span>{% endif %}{{ title }}
+      </div>
+      <div class="ef-topbar-right">
+        <span class="ef-badge" id="statusBadge" style="background:var(--bg-3);color:var(--fg-2)"><span class="bdot" style="background:var(--fg-3)"></span> Connecting…</span>
+        <button class="ef-iconbtn" id="themeBtn" title="Toggle light / dark" aria-label="Toggle light or dark theme"></button>
+        <a class="ef-iconbtn {{ 'is-active' if active=='settings' }}" href="/settings" title="Settings" aria-label="Settings"><span data-icon="gear" data-size="18" style="display:inline-flex"></span></a>
+        <button class="ef-iconbtn" id="bellBtn" title="Notifications" aria-label="Notifications"></button>
+      </div>
+    </header>
+
+    <main class="ef-content" id="top">
+      <div class="ef-inner">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+
+  <nav class="ef-mobile-nav" aria-label="Main (mobile)">
+    {% for id,label,href,icon in [('home','Home','/','home'),('energy','Energy','/energy','energy'),('devices','Devices','/devices','devices'),('assistant','Assistant','/assistant','assistant')] %}
+    <a class="{{ 'is-active' if active==id }}" href="{{ href }}"><span data-icon="{{ icon }}" data-size="20" style="display:inline-flex"></span>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</div>
+{% block script %}{% endblock %}
+</body>
+</html>

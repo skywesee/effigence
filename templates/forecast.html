@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro" style="flex-direction:row;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px">
+  <div>
+    <h1>Forecast</h1>
+    <p>Where this month is heading, at your current pace.</p>
+  </div>
+  <div class="ef-filter"><select id="scope" aria-label="Scope">
+    <option value="">Whole home</option>
+  </select></div>
+</section>
+<div id="wrap"></div>
+{% endblock %}
+
+{% block script %}
+<script>
+async function initScope(){
+  try{
+    const home=await EF.fetchJSON('/api/home');
+    const sel=document.getElementById('scope');
+    home.rooms.forEach(r=>{const o=document.createElement('option');o.value=r.name;o.textContent=r.name;sel.appendChild(o);});
+    sel.addEventListener('change',load);
+  }catch(e){}
+}
+async function load(){
+  const wrap=document.getElementById('wrap');
+  const room=(document.getElementById('scope')||{}).value||'';
+  wrap.innerHTML='<section class="ef-card"><div id="ld"></div></section>';
+  EF.state(document.getElementById('ld'),'loading',{t:'Working out your month…',p:'One moment.'});
+  try{ render(await EF.fetchJSON('/projection'+(room?'?room='+encodeURIComponent(room):''))); }
+  catch(e){ EF.state(document.getElementById('ld'),'error'); }
+}
+function money(m){ return m?('₹'+Math.round(m.cost_rupees)):'—'; }
+function render(p){
+  const wrap=document.getElementById('wrap');
+  if(p.status || !p.month_to_date){
+    wrap.innerHTML='<section class="ef-card"><div class="ef-state">'+EF.svg('clock',22)+
+      '<div class="t">Not enough data yet this month</div><p>Once a few days of readings are in, I’ll show where '+
+      EF.esc(p.month||'this month')+' is heading.</p></div></section>';
+    return;
+  }
+  const mtd=p.month_to_date, plain=p.projection_plain_average, recent=p.projection_recent_trend;
+  const pctDays=Math.round(p.days_elapsed/p.days_in_month*100);
+  wrap.innerHTML=
+    '<section class="ef-hero-card"><div class="eyebrow">'+EF.esc(p.month)+'</div>'+
+      '<h2>₹'+Math.round(mtd.cost_rupees)+' so far this month</h2>'+
+      '<p>That’s about '+mtd.kwh+' units and '+mtd.co2_kg+' kg CO₂ over '+p.days_elapsed+' of '+p.days_in_month+' days.</p>'+
+      '<div style="margin-top:14px;max-width:340px"><div class="ef-progress"><i style="width:'+pctDays+'%"></i></div>'+
+      '<div class="ef-note" style="margin-top:6px">'+p.days_elapsed+' days in · '+p.days_remaining+' to go</div></div></section>'+
+    '<div class="ef-grid-2" style="grid-template-columns:1fr 1fr">'+
+      projCard('If it stays steady', plain, "like the month so far")+
+      projCard('At your recent pace', recent, 'like your last '+p.recent_days+' day'+(p.recent_days==1?'':'s'))+
+    '</div>'+
+    '<section class="ef-card"><div class="ef-card-body"><div class="ef-takeaway">'+EF.svg('tip',16)+
+      '<span>'+takeaway(plain,recent)+' These are <b>full-month estimates</b> from your daily figures — not a running total.</span></div></div></section>';
+}
+function projCard(title,m,subtitle){
+  return '<section class="ef-card"><div class="ef-card-head"><h3>'+title+'</h3></div>'+
+    '<div class="ef-card-body"><div class="ef-hero-num" style="font-size:var(--text-2xl)">₹'+Math.round(m.cost_rupees)+'</div>'+
+    '<div class="ef-note" style="margin-top:2px">for the month · '+subtitle+'</div>'+
+    '<div class="ef-dev-metrics" style="margin-top:14px;gap:20px">'+
+      '<div class="m"><div class="k">'+m.kwh+'</div><div class="l">units</div></div>'+
+      '<div class="m"><div class="k">'+m.co2_kg+'</div><div class="l">kg CO₂</div></div>'+
+      '<div class="m"><div class="k">'+m.tree_months+'</div><div class="l">tree-months</div></div></div></div></section>';
+}
+function takeaway(plain,recent){
+  const d=recent.cost_rupees-plain.cost_rupees, pct=plain.cost_rupees?Math.round(Math.abs(d)/plain.cost_rupees*100):0;
+  if(Math.abs(d)<1) return 'Both ways of looking ahead land in the same place — your usage has been steady.';
+  return d>0
+    ? 'Your recent days point <b>'+pct+'% higher</b> than a steady month — usage has been creeping up.'
+    : 'Your recent days point <b>'+pct+'% lower</b> — nice, you’ve been trending down.';
+}
+initScope(); load();
+</script>
+{% endblock %}

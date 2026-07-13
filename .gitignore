@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+effigence_model.pkl
+predictions_log.csv
+device_registry.json
+room_patterns.json
+override_counts.json
+brain_backend_ref.py

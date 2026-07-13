@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro" style="flex-direction:row;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px">
+  <div>
+    <h1>Check-up history</h1>
+    <p>Every row is a real prediction from a reading.</p>
+  </div>
+  <form method="get" style="display:flex;gap:8px;margin:0">
+    <div class="ef-filter"><select name="room" aria-label="Room" onchange="this.form.submit()">
+      <option value="">All rooms</option>
+      {% for r in rooms %}<option value="{{ r }}" {{ 'selected' if r==sel_room }}>{{ r }}</option>{% endfor %}
+    </select></div>
+    <div class="ef-filter"><select name="n" aria-label="How many rows" onchange="this.form.submit()">
+      {% for k in [25,50,100,200] %}<option value="{{ k }}" {{ 'selected' if k==sel_n }}>Last {{ k }}</option>{% endfor %}
+    </select></div>
+  </form>
+</section>
+
+<section class="ef-card">
+  <div class="ef-card-body p0">
+    <div class="ef-table-wrap">
+      <table class="ef-table">
+        <thead><tr>{% for f in fields %}<th scope="col">{{ f.replace('_',' ') }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>{% for f in fields %}<td{{ ' class=ef-mono'|safe if f not in ['message','label'] }}{{ ' style=white-space:normal;min-width:260px'|safe if f=='message' }}>{{ r[f] }}</td>{% endfor %}</tr>
+          {% endfor %}
+          {% if not rows %}<tr><td colspan="{{ fields|length }}" style="text-align:center;color:var(--fg-3);padding:40px">Nothing here yet{{ ' for ' + sel_room if sel_room }}.</td></tr>{% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="ef-card-foot">{{ rows|length }} rows · newest first{{ ' · ' + sel_room if sel_room }}</div>
+</section>
+{% endblock %}

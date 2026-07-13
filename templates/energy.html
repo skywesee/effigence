@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro">
+  <h1>Energy</h1>
+  <p>How much your home uses over time, in <abbr title="A unit is one kilowatt-hour of electricity.">units</abbr>.</p>
+</section>
+
+<section class="ef-stat-grid" id="stats" aria-label="Usage figures"></section>
+
+<section class="ef-card">
+  <div class="ef-card-head">
+    <h3>Usage over time</h3>
+    <div class="ef-seg" id="seg" role="tablist">
+      <button data-v="live" class="is-active" role="tab">Live</button>
+      <button data-v="smooth" role="tab">Smoothed</button>
+      <button data-v="cumulative" role="tab">Total so far</button>
+    </div>
+  </div>
+  <div class="ef-card-body">
+    <div id="takeaway" style="margin-bottom:12px"></div>
+    <div class="ef-chart-box tall"><canvas id="totalChart"></canvas></div>
+    <div class="ef-legend"><span><i style="background:var(--chart-1)"></i> Your home</span>
+      <span id="typicalLeg"><i style="background:var(--chart-6)"></i> A usual day</span></div>
+    <div id="totalState"></div>
+  </div>
+</section>
+
+<section class="ef-card">
+  <div class="ef-card-head"><h3>Room by room</h3>
+    <div class="ef-filter"><select id="roomsWin" aria-label="Chart range">
+      <option value="20">Last 20</option><option value="60">Last 60</option><option value="0" selected>All readings</option>
+    </select></div></div>
+  <div class="ef-card-body"><div class="ef-chart-box tall"><canvas id="roomsChart"></canvas></div>
+    <div class="ef-legend" id="roomsLegend"></div>
+    <div id="roomsState"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+let totalChart, roomsChart, last={series:{labels:[],rooms:{},combined:[]},latest:[]}, view='live';
+document.querySelectorAll('#seg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#seg button').forEach(x=>x.classList.remove('is-active'));
+  b.classList.add('is-active'); view=b.getAttribute('data-v'); renderTotal(last.series);
+}));
+
+async function refresh(){
+  try{
+    const [series,latest]=await Promise.all([EF.fetchJSON('/api/series'),EF.fetchJSON('/api/latest')]);
+    last={series,latest};
+    if(!latest.length){ EF.state(document.getElementById('totalState'),'empty',{icon:'energy'}); document.getElementById('stats').innerHTML=''; return; }
+    document.getElementById('totalState').innerHTML='';
+    renderStats(series,latest); renderTotal(series); renderRooms(series);
+  }catch(e){ EF.state(document.getElementById('totalState'),'error'); }
+}
+function statCard(label,val,unit,icon,acc){return '<div class="ef-stat"><div class="ef-stat-top"><span class="ef-stat-label">'+
+  '<span class="ef-ic" style="background:var(--acc-'+acc+'-soft);color:var(--acc-'+acc+')">'+EF.svg(icon,16)+'</span>'+label+'</span></div>'+
+  '<div class="ef-stat-val"><span class="v">'+val+'</span>'+(unit?'<span class="u">'+unit+'</span>':'')+'</div></div>';}
+function renderStats(s,latest){
+  const comb=s.combined||[],total=comb.length?comb[comb.length-1]:0,peak=comb.length?Math.max.apply(null,comb):0;
+  const top=latest.slice().sort((a,b)=>(+b.estimated_kwh)-(+a.estimated_kwh))[0];
+  document.getElementById('stats').innerHTML=
+    statCard('Right now',total.toFixed(1),'units','bolt','green')+
+    statCard('Busiest moment',peak.toFixed(1),'units','spark','amber')+
+    statCard('Rooms',String(latest.length),'','devices','blue')+
+    statCard('Busiest room',top?EF.esc(top.label):'—','','home','violet');
+}
+function cumulative(a){ let s=0; return a.map(v=>{s+=v; return +s.toFixed(1);}); }
+function smooth(a){ return a.map((v,i)=>{const w=a.slice(Math.max(0,i-2),i+1);return +(w.reduce((x,y)=>x+y,0)/w.length).toFixed(2);}); }
+function renderTotal(s){
+  const labels=(s.labels||[]).map(EF.hhmm); let comb=s.combined||[];
+  const typ=comb.length?comb.reduce((a,b)=>a+b,0)/comb.length:0;
+  let data1=comb, showTyp=true, takeaway='';
+  const cur=comb.length?comb[comb.length-1]:0, d=EF.pct(cur,typ);
+  if(view==='cumulative'){ data1=cumulative(comb); showTyp=false;
+    takeaway='<b>'+(data1[data1.length-1]||0).toFixed(1)+' units</b> used so far, all added up.'; }
+  else if(view==='smooth'){ data1=smooth(comb);
+    takeaway='Smoothed out, usage looks '+(d>5?'<b>higher</b> than usual':d<-5?'<b>lower</b> than usual':'<b>steady</b>')+'.'; }
+  else { takeaway=(d!=null&&comb.length>2)?('<b>'+Math.abs(d)+'% '+(d>0?'more':'less')+'</b> than usual right now.'):'Live usage as readings come in.'; }
+  document.getElementById('typicalLeg').style.display=showTyp?'':'none';
+  document.getElementById('takeaway').innerHTML='<div class="ef-takeaway">'+EF.svg((view==='live'&&d>0)?'alert':'check',16)+'<span>'+takeaway+'</span></div>';
+  const ctx=document.getElementById('totalChart'),c1=EF.cssVar('--chart-1'),c6=EF.cssVar('--chart-6');
+  const g=ctx.getContext('2d').createLinearGradient(0,0,0,300);g.addColorStop(0,c1+'55');g.addColorStop(1,c1+'00');
+  const ds=[{label:'Your home',data:data1,borderColor:c1,backgroundColor:g,fill:true,tension:.35,pointRadius:0,borderWidth:2}];
+  if(showTyp) ds.push({label:'A usual day',data:comb.map(()=>typ),borderColor:c6,borderDash:[4,4],fill:false,pointRadius:0,borderWidth:1.4});
+  const data={labels,datasets:ds};
+  if(!totalChart) totalChart=new Chart(ctx,{type:'line',data,options:EF.baseChartOpts()});
+  else{totalChart.data=data;totalChart.options=EF.baseChartOpts();totalChart.update();}
+}
+function renderRooms(s){
+  const win=+((document.getElementById('roomsWin')||{}).value||0);
+  let labels=(s.labels||[]).map(EF.hhmm);
+  const rooms=s.rooms||{},names=Object.keys(rooms);
+  const slice=a=>(win&&a.length>win)?a.slice(-win):a;
+  labels=slice(labels);
+  const pal=['--chart-1','--chart-2','--chart-3','--chart-4','--chart-5','--chart-6'].map(EF.cssVar);
+  const ds=names.map((n,i)=>({label:n,data:slice(rooms[n]),borderColor:pal[i%pal.length],backgroundColor:'transparent',tension:.35,pointRadius:0,borderWidth:1.6}));
+  const data={labels,datasets:ds};
+  if(!roomsChart) roomsChart=new Chart(document.getElementById('roomsChart'),{type:'line',data,options:EF.baseChartOpts()});
+  else{roomsChart.data=data;roomsChart.options=EF.baseChartOpts();roomsChart.update();}
+  document.getElementById('roomsLegend').innerHTML=names.map((n,i)=>'<span><i style="background:'+pal[i%pal.length]+'"></i> '+EF.esc(n)+'</span>').join('');
+}
+document.getElementById('roomsWin').addEventListener('change',()=>renderRooms(last.series));
+window.EF_onTheme=()=>{renderTotal(last.series);renderRooms(last.series);};
+refresh(); setInterval(refresh,3000);
+</script>
+{% endblock %}

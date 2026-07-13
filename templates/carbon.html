@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro">
+  <h1>Carbon</h1>
+  <p>Your electricity's carbon, in things you can picture. Lower is better.</p>
+</section>
+
+<section class="ef-card">
+  <div class="ef-card-body">
+    <div class="ef-hero">
+      <span class="ef-hero-ring" data-icon="leaf" data-size="0" style="width:64px;height:64px;border-radius:16px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center">
+        <span data-icon="leaf" data-size="30"></span></span>
+      <div>
+        <div class="ef-hero-num"><span id="co2">0</span> <span style="font-size:var(--text-xl);color:var(--fg-2)">kg <abbr title="Kilograms of carbon dioxide — the main greenhouse gas from generating electricity.">CO₂</abbr></span></div>
+        <div class="ef-hero-sub" id="heroSub">emitted this cycle across your places.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="ef-equiv" id="equiv" aria-label="Relatable equivalences"></section>
+
+<section class="ef-card">
+  <div class="ef-card-head"><h3>Carbon over time</h3>
+    <div class="ef-filter"><select id="co2Win" aria-label="Chart range">
+      <option value="20">Last 20</option><option value="60">Last 60</option><option value="0" selected>All readings</option>
+    </select></div></div>
+  <div class="ef-card-body"><div class="ef-chart-box tall"><canvas id="co2Chart"></canvas></div>
+    <div class="ef-legend"><span><i style="background:var(--chart-4)"></i> kg CO₂, whole home</span></div>
+  </div>
+</section>
+
+<section class="ef-card">
+  <div class="ef-card-head"><h3>Carbon by room</h3></div>
+  <div class="ef-card-body p0"><div class="ef-table-wrap"><table class="ef-table">
+    <thead><tr><th scope="col">Place</th><th scope="col" class="num">kg CO₂</th><th scope="col" class="num">Tree-months</th><th scope="col">Status</th></tr></thead>
+    <tbody id="rows"></tbody></table></div><div id="empty"></div></div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+let co2Chart, last={series:{},sum:null};
+async function refresh(){
+  try{
+    const [summary,series,latest]=await Promise.all([EF.fetchJSON('/api/summary'),EF.fetchJSON('/api/series'),EF.fetchJSON('/api/latest')]);
+    last={series,sum:summary};
+    if(!summary.places){
+      document.getElementById('heroSub').textContent='Once your first readings arrive, I’ll show your carbon here in terms you can picture.';
+      document.getElementById('co2').textContent='0';
+      document.getElementById('equiv').innerHTML='';
+      EF.state(document.getElementById('empty'),'empty',{icon:'leaf'});
+      document.getElementById('rows').innerHTML='';
+      return;
+    }
+    renderHero(summary); renderEquiv(summary); renderChart(series,summary); renderRows(latest,summary);
+  }catch(e){ EF.state(document.getElementById('empty'),'error'); }
+}
+function renderHero(s){
+  document.getElementById('co2').textContent=(s.co2||0).toFixed(1);
+  document.getElementById('heroSub').textContent='emitted this cycle across your '+(s.places||0)+' places. That’s about '+(s.trees||0)+' tree-months of carbon to soak back up.';
+}
+function equivItem(icon,val,cap){return '<div class="item"><span class="ic">'+EF.svg(icon,22)+'</span><div><div class="val">'+val+'</div><div class="cap">'+cap+'</div></div></div>';}
+function renderEquiv(s){
+  const co2=s.co2||0;
+  const trees=s.trees||0;                 // tree-months
+  const km=Math.round(co2/0.12);          // ~0.12 kg CO2 per km, average car
+  const charges=Math.round(co2/0.008);    // ~8 g CO2 per phone charge
+  document.getElementById('equiv').innerHTML=
+    equivItem('tree',trees+' tree-months',"of a tree’s carbon soaking, to cancel it out")+
+    equivItem('car',km.toLocaleString()+' km',"of driving an average petrol car")+
+    equivItem('plug',charges.toLocaleString()+' charges',"of charging a phone from empty");
+}
+function renderChart(s,sum){
+  const win=+((document.getElementById('co2Win')||{}).value||0);
+  let labels=(s.labels||[]).map(EF.hhmm),comb=(s.combined||[]).slice();
+  if(win&&comb.length>win){labels=labels.slice(-win);comb=comb.slice(-win);}
+  const f=sum.emission_factor||0.73;
+  const co2=comb.map(v=>+(v*f).toFixed(2));
+  const ctx=document.getElementById('co2Chart'),c4=EF.cssVar('--chart-4');
+  const g=ctx.getContext('2d').createLinearGradient(0,0,0,300);g.addColorStop(0,c4+'55');g.addColorStop(1,c4+'00');
+  const data={labels,datasets:[{label:'kg CO₂',data:co2,borderColor:c4,backgroundColor:g,fill:true,tension:.35,pointRadius:0,borderWidth:2}]};
+  if(!co2Chart) co2Chart=new Chart(ctx,{type:'line',data,options:EF.baseChartOpts()});
+  else{co2Chart.data=data;co2Chart.options=EF.baseChartOpts();co2Chart.update();}
+}
+function renderRows(rows,sum){
+  const tb=document.getElementById('rows'),empty=document.getElementById('empty'),kpt=sum.kg_per_tree_month||21;
+  if(!rows.length){tb.innerHTML='';empty.innerHTML='<div class="ef-empty">'+EF.svg('leaf',24)+'<div class="t">No readings yet</div></div>';return;}
+  empty.innerHTML='';
+  tb.innerHTML=rows.slice().sort((a,b)=>(+b.co2_kg)-(+a.co2_kg)).map(r=>{const b=EF.band(+r.eco_score);
+    return '<tr><td class="ef-place">'+EF.esc(r.label)+'</td><td class="num ef-mono">'+(+r.co2_kg).toFixed(2)+'</td>'+
+      '<td class="num ef-mono">'+(+r.co2_kg/kpt).toFixed(2)+'</td>'+
+      '<td><span class="ef-badge" style="'+EF.toneStyle(b.tone)+'"><span class="bdot"></span>'+b.label+'</span></td></tr>';}).join('');
+}
+document.getElementById('co2Win').addEventListener('change',()=>renderChart(last.series,last.sum||{}));
+window.EF_onTheme=()=>renderChart(last.series,last.sum||{});
+refresh(); setInterval(refresh,3000);
+</script>
+{% endblock %}
