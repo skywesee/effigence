@@ -4,25 +4,7 @@
 
 <section class="ef-stat-grid" id="stats" aria-label="Today at a glance"></section>
 
-<section class="ef-card">
-  <div class="ef-card-head"><h3>Your energy today</h3>
-    <div style="display:flex;gap:8px;align-items:center">
-      <button class="ef-btn secondary" id="tipsBtn">Worth a look <span id="tipsCount" class="ef-mono"></span></button>
-      <div class="ef-filter"><select id="winSel" aria-label="Chart range">
-        <option value="20">Last 20</option><option value="60">Last 60</option><option value="0" selected>All readings</option>
-      </select></div>
-    </div>
-  </div>
-  <div class="ef-card-body">
-    <div id="usageTakeaway" style="margin-bottom:12px"></div>
-    <div class="ef-chart-box"><canvas id="usageChart"></canvas></div>
-    <div class="ef-legend">
-      <span><i style="background:var(--chart-1)"></i> Today</span>
-      <span><i style="background:var(--chart-6)"></i> A usual day</span>
-      <span style="margin-left:auto;font-size:var(--text-xs);color:var(--fg-3)">units (<abbr title="A unit is one kilowatt-hour — a 1,000-watt appliance running for an hour.">kWh</abbr>)</span>
-    </div>
-  </div>
-</section>
+<div id="usageTakeaway"></div>
 
 <section class="ef-card" id="board">
   <div class="ef-card-head">
@@ -36,6 +18,7 @@
       <div class="ef-searchbox"><span data-icon="sites" data-size="15" style="display:inline-flex"></span>
         <input id="q" placeholder="Search…" aria-label="Search table" autocomplete="off"></div>
       <div class="ef-filter"><select id="filter" aria-label="Filter"></select></div>
+      <button class="ef-btn secondary" id="tipsBtn">Worth a look <span id="tipsCount" class="ef-mono"></span></button>
     </div>
   </div>
   <div class="ef-card-body p0">
@@ -48,7 +31,7 @@
 
 {% block script %}
 <script>
-let usageChart, lastSeries={labels:[],combined:[]}, statsBuilt=false;
+let statsBuilt=false;
 let DATA={rooms:[],devices:[],comfort:[],tips:[]};
 let VIEW={tab:'rooms', q:'', filter:''};
 function greeting(){ const h=new Date().getHours(); return h<12?'Good morning':h<17?'Good afternoon':h<21?'Good evening':'Good night'; }
@@ -58,9 +41,8 @@ async function refresh(){
     const [summary,latest,series,feed,agent,appliances,home]=await Promise.all([
       EF.fetchJSON('/api/summary'),EF.fetchJSON('/api/latest'),EF.fetchJSON('/api/series'),EF.fetchJSON('/api/feed'),
       EF.fetchJSON('/api/agent'),EF.fetchJSON('/api/appliances'),EF.fetchJSON('/api/home')]);
-    lastSeries=series;
     if(!latest.length){ firstRun(); return; }
-    renderHero(summary,feed); renderStats(latest,series); renderUsage(series);
+    renderHero(summary,feed); renderStats(latest,series); renderTakeaway(series);
     assemble(latest,series,agent,appliances,home,feed);
     renderBoard();
     document.getElementById('tipsCount').textContent=DATA.tips.length?DATA.tips.length:'';
@@ -234,22 +216,15 @@ function renderStats(rows,series){
   document.getElementById('s_eco_sp').innerHTML=EF.sparkline(EF.downsample(comb.map(x=>Math.max(0,20-x)),8),EF.cssVar('--chart-3'),240,28);
   document.getElementById('s_co2_sp').innerHTML=EF.sparkline(sp,EF.cssVar('--chart-4'),240,28);
 }
-function renderUsage(s){
-  const win=+((document.getElementById('winSel')||{}).value||0);
-  let labels=(s.labels||[]).map(EF.hhmm),comb=(s.combined||[]).slice();
-  if(win&&comb.length>win){labels=labels.slice(-win);comb=comb.slice(-win);}
+function renderTakeaway(s){
+  const comb=(s.combined||[]);
   const typ=comb.length?comb.reduce((a,b)=>a+b,0)/comb.length:0;
   const cur=comb.length?comb[comb.length-1]:0, d=EF.pct(cur,typ);
   const tk=document.getElementById('usageTakeaway');
-  if(d!=null&&comb.length>2){ const up=d>0; tk.innerHTML='<div class="ef-takeaway">'+EF.svg(up?'alert':'check',16)+'<span><b>'+Math.abs(d)+'% '+(up?'more':'less')+'</b> than usual right now.</span></div>'; }
-  else tk.innerHTML='';
-  const ctx=document.getElementById('usageChart'),c1=EF.cssVar('--chart-1'),c6=EF.cssVar('--chart-6');
-  const g=ctx.getContext('2d').createLinearGradient(0,0,0,240);g.addColorStop(0,c1+'55');g.addColorStop(1,c1+'00');
-  const data={labels,datasets:[
-    {label:'Today',data:comb,borderColor:c1,backgroundColor:g,fill:true,tension:.35,pointRadius:0,borderWidth:1.8},
-    {label:'A usual day',data:comb.map(()=>typ),borderColor:c6,borderDash:[4,4],fill:false,pointRadius:0,borderWidth:1.4}]};
-  if(!usageChart) usageChart=new Chart(ctx,{type:'line',data,options:EF.baseChartOpts()});
-  else{usageChart.data=data;usageChart.options=EF.baseChartOpts();usageChart.update();}
+  if(d!=null&&comb.length>2){ const up=d>0;
+    tk.innerHTML='<div class="ef-takeaway" style="margin-bottom:16px">'+EF.svg(up?'alert':'check',16)+
+      '<span><b>'+Math.abs(d)+'% '+(up?'more':'less')+'</b> energy than usual right now — <a href="/energy">see the trend</a>.</span></div>';
+  } else tk.innerHTML='';
 }
 
 /* ---- wiring ---- */
@@ -264,10 +239,8 @@ document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',
 }));
 document.getElementById('filter').addEventListener('change',e=>{VIEW.filter=e.target.value; renderBoard();});
 document.getElementById('q').addEventListener('input',e=>{VIEW.q=e.target.value; renderBoard();});
-document.getElementById('winSel').addEventListener('change',()=>renderUsage(lastSeries));
 document.getElementById('tipsBtn').addEventListener('click',openTips);
 setFilterOpts();
-window.EF_onTheme=()=>renderUsage(lastSeries);
 refresh(); setInterval(refresh,3000);
 </script>
 {% endblock %}
