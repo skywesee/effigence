@@ -477,8 +477,10 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .ef-hero-card h2{color:#fff;margin:6px 0 4px;font:600 22px/1.2 var(--font-sans);}
 .ef-hero-card p{color:rgba(255,255,255,.88);max-width:56ch;}
 .ef-hero-card .spark{opacity:.14;color:#fff;}
-.ef-hero-badge{display:inline-flex;align-items:center;gap:6px;margin-top:12px;height:26px;padding:0 12px;
+.ef-hero-badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.ef-hero-badge{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 12px;
   border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font:600 12.5px/1 var(--font-sans);backdrop-filter:blur(2px);}
+.ef-hero-badges .ef-hero-badge{margin-top:0;}
 /* devices spotlight stays neutral (amber cue only) */
 #spotlight .ef-hero-card{background:var(--bg-1)!important;color:var(--fg-1);border:1px solid var(--border-1);box-shadow:var(--shadow-1);}
 #spotlight .ef-hero-card .eyebrow{color:var(--acc-amber);}

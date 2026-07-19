@@ -4,8 +4,6 @@
 
 <section class="ef-stat-grid" id="stats" aria-label="Today at a glance"></section>
 
-<div id="usageTakeaway"></div>
-
 <section class="ef-card" id="board">
   <div class="ef-card-head">
     <div class="ef-toolbar">
@@ -42,7 +40,7 @@ async function refresh(){
       EF.fetchJSON('/api/summary'),EF.fetchJSON('/api/latest'),EF.fetchJSON('/api/series'),EF.fetchJSON('/api/feed'),
       EF.fetchJSON('/api/agent'),EF.fetchJSON('/api/appliances'),EF.fetchJSON('/api/home')]);
     if(!latest.length){ firstRun(); return; }
-    renderHero(summary,feed); renderStats(latest,series); renderTakeaway(series);
+    renderHero(summary,feed,series); renderStats(latest,series);
     assemble(latest,series,agent,appliances,home,feed);
     renderBoard();
     document.getElementById('tipsCount').textContent=DATA.tips.length?DATA.tips.length:'';
@@ -56,7 +54,6 @@ function firstRun(){
     '<h2>We’re just getting to know your home</h2><p>Your first readings land within a few minutes of everything running. I’ll fill this in the moment they arrive.</p></div>';
   document.getElementById('stats').innerHTML=''; statsBuilt=false;
   EF.state(document.getElementById('boardState'),'empty',{icon:'home'});
-  document.getElementById('usageTakeaway').innerHTML='';
 }
 
 /* ---- assemble one dataset for every tab ---- */
@@ -174,14 +171,21 @@ function openTips(){
 }
 
 /* ---- hero + stats + usage (unchanged) ---- */
-function renderHero(s,feed){
+function renderHero(s,feed,series){
   const good=s.eco>=76;
   const tip=(feed||[]).find(r=>!String(r.message).startsWith('Nice'));
+  const comb=(series&&series.combined)||[];
+  const typ=comb.length?comb.reduce((a,b)=>a+b,0)/comb.length:0;
+  const cur=comb.length?comb[comb.length-1]:0, d=EF.pct(cur,typ);
+  let trend='';
+  if(d!=null&&comb.length>2){ const up=d>0;
+    trend='<span class="ef-hero-badge '+(up?'up':'down')+'">'+EF.svg(up?'arrow-up':'arrow-down',12)+' '+Math.abs(d)+'% vs a usual day</span>';
+  }
   document.getElementById('hero').innerHTML='<div class="ef-hero-card">'+
     '<div class="eyebrow">'+greeting()+'</div>'+
     '<h2>'+(good?'All running smoothly':'A few easy wins today')+'</h2>'+
     '<p>'+(tip?EF.esc(tip.message):'Nothing needs your attention right now.')+'</p>'+
-    '<span class="ef-hero-badge">'+EF.svg('leaf',13)+' Eco '+(s.eco_label||'')+'</span>'+
+    '<div class="ef-hero-badges"><span class="ef-hero-badge">'+EF.svg('leaf',13)+' Eco '+(s.eco_label||'')+'</span>'+trend+'</div>'+
     '<span class="spark">'+EF.svg('leaf',96)+'</span></div>';
 }
 function statShell(id,label,unit,icon,acc,live){
@@ -215,16 +219,6 @@ function renderStats(rows,series){
   document.getElementById('s_cost_sp').innerHTML=EF.sparkline(sp,EF.cssVar('--chart-2'),240,28);
   document.getElementById('s_eco_sp').innerHTML=EF.sparkline(EF.downsample(comb.map(x=>Math.max(0,20-x)),8),EF.cssVar('--chart-3'),240,28);
   document.getElementById('s_co2_sp').innerHTML=EF.sparkline(sp,EF.cssVar('--chart-4'),240,28);
-}
-function renderTakeaway(s){
-  const comb=(s.combined||[]);
-  const typ=comb.length?comb.reduce((a,b)=>a+b,0)/comb.length:0;
-  const cur=comb.length?comb[comb.length-1]:0, d=EF.pct(cur,typ);
-  const tk=document.getElementById('usageTakeaway');
-  if(d!=null&&comb.length>2){ const up=d>0;
-    tk.innerHTML='<div class="ef-takeaway" style="margin-bottom:16px">'+EF.svg(up?'alert':'check',16)+
-      '<span><b>'+Math.abs(d)+'% '+(up?'more':'less')+'</b> energy than usual right now — <a href="/energy">see the trend</a>.</span></div>';
-  } else tk.innerHTML='';
 }
 
 /* ---- wiring ---- */
