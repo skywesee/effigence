@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="ef-intro">
+  <h1>Comfort &amp; automation</h1>
+  <p>What each room likes, and what the assistant is doing about it — learned from you.</p>
+</section>
+
+<section id="rooms"><div class="ef-comfort-grid" id="grid"></div><div id="roomsState"></div></section>
+
+<section class="ef-card">
+  <div class="ef-card-head"><h3>What it just learned</h3><span class="ef-mono" id="learnMeta"></span></div>
+  <ul class="ef-feed" id="learn" style="max-height:340px"></ul>
+  <div id="learnState"></div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+const T_MIN=10, T_MAX=33;  // temperature track range (°C)
+function pos(t){ return Math.max(0,Math.min(100,(t-T_MIN)/(T_MAX-T_MIN)*100)); }
+
+async function refresh(){
+  try{ const d=await EF.fetchJSON('/api/agent'); renderRooms(d.rooms); renderLearn(d.recent); }
+  catch(e){ EF.state(document.getElementById('roomsState'),'error'); }
+}
+
+function ctxTags(r){
+  const c=r.context||{}, tags=[];
+  if(c.temp!=null) tags.push(EF.tag((+c.temp).toFixed(1)+'°C','gray','thermometer'));
+  if(c.humidity!=null) tags.push(EF.tag(Math.round(c.humidity)+'% humidity','gray','droplet'));
+  if(c.ambient!=null) tags.push(EF.tag(Math.round(c.ambient)+' light','gray','sun2'));
+  tags.push(c.occupied? EF.tag('Someone’s in','green','user') : EF.tag('Empty','gray','userx'));
+  return tags.join('');
+}
+
+function rangeBar(r){
+  const c=r.comfort, temp=(r.context||{}).temp;
+  const lo=pos(c.heat_below_c), hi=pos(c.cool_above_c);
+  let mark='';
+  if(temp!=null){ mark='<span class="mark" data-t="'+(+temp).toFixed(0)+'°" style="left:'+pos(temp)+'%"></span>'; }
+  return '<div class="ef-range"><div class="track"></div>'+
+    '<div class="zone" style="left:'+lo+'%;right:'+(100-hi)+'%"></div>'+mark+
+    '<span class="lbl lo" style="left:'+lo+'%">heat below '+c.heat_below_c+'°</span>'+
+    '<span class="lbl hi" style="left:'+hi+'%">cool above '+c.cool_above_c+'°</span></div>';
+}
+
+function agentRow(cat, label, icon, tone, view){
+  const known=view&&view.known;
+  const doTag = known
+    ? EF.tag(view.would_do==='on'?'Turning on':'Off', view.would_do==='on'?'green':'gray', view.would_do==='on'?'check':null)
+    : EF.tag('Rule of thumb','gray');
+  const conf = known ? EF.confTag(view.confidence) : '';
+  return '<div class="ef-agent-row"><span class="ef-agent-ic" style="background:var(--acc-'+tone+'-soft);color:var(--acc-'+tone+')">'+EF.svg(icon,15)+'</span>'+
+    '<span class="ef-agent-name">'+label+'</span>'+doTag+conf+'</div>';
+}
+
+function renderRooms(rooms){
+  const grid=document.getElementById('grid'), st=document.getElementById('roomsState');
+  if(!rooms.length){ grid.innerHTML=''; EF.state(st,'empty',{icon:'thermometer',t:'No rooms yet',p:'Add a room on Devices and it’ll show here.'}); return; }
+  st.innerHTML='';
+  grid.innerHTML=rooms.map(r=>{
+    const cs=EF.comfortState(r.state);
+    const learned=[];
+    if(r.comfort.learned_heat_c) learned.push(EF.tag('learned warm at '+r.comfort.learned_heat_c+'°','violet','cpu'));
+    return '<div class="ef-croom"><div class="ef-croom-head"><h3>'+EF.esc(r.room)+'</h3>'+EF.tag(cs.label,cs.tone,cs.icon)+'</div>'+
+      '<div class="ef-tagrow">'+ctxTags(r)+'</div>'+
+      rangeBar(r)+
+      (learned.length?'<div class="ef-tagrow">'+learned.join('')+'</div>':'')+
+      '<div>'+
+        agentRow('heating','Heating','flame','amber',r.agent.heating)+
+        agentRow('cooling','Cooling','wind','blue',r.agent.cooling)+
+        agentRow('lighting','Lights','bulb','violet',r.agent.lighting)+
+      '</div>'+
+      '<div class="ef-tagrow">'+(r.devices||[]).map(d=>EF.catTag(d.category, d.name+' · '+Math.round(d.watts)+'W')).join('')+'</div>'+
+    '</div>';
+  }).join('');
+}
+
+function renderLearn(rows){
+  const el=document.getElementById('learn'), st=document.getElementById('learnState');
+  document.getElementById('learnMeta').textContent=rows.length?rows.length+' recent':'';
+  if(!rows.length){ el.innerHTML=''; EF.state(st,'empty',{icon:'cpu',t:'Still settling in',p:'As you accept or undo the assistant’s choices, what it learns shows up here.'}); return; }
+  st.innerHTML='';
+  el.innerHTML=rows.map(r=>{
+    const good=!r.overridden;
+    return '<li><span class="fi" style="'+EF.toneStyle(good?'success':'danger')+'">'+EF.svg(good?'check':'alert',16)+'</span>'+
+      '<div style="flex:1;min-width:0"><div class="frow"><span class="rm">'+EF.esc(r.room)+' · '+EF.esc(r.appliance||r.switch||'')+'</span><span class="ts">'+EF.hhmm(r.time)+'</span></div>'+
+      '<div class="msg">'+(good?'You kept it '+EF.esc(r.action)+' — reward +'+r.reward:'You changed it back — the agent learned (reward '+r.reward+')')+'</div></div></li>';
+  }).join('');
+}
+refresh(); setInterval(refresh,3000);
+</script>
+{% endblock %}

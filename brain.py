@@ -34,7 +34,15 @@ _log_lock = threading.Lock()
 # Keyed by device_id -> {category: watts} / {appliance: watts}. In memory only.
 _breakdown_by_device = {}
 _appliance_by_device = {}
+_appliance_meta = {}  # appliance name -> {category, essential} (from the switch)
 _breakdown_lock = threading.Lock()
+
+# Latest sensor context per room (temp / humidity / brightness / occupancy) and a
+# rolling feed of what the RL agent just learned — powers the Comfort screen.
+import collections  # noqa: E402
+_room_context = {}
+_recent_learning = collections.deque(maxlen=40)
+_context_lock = threading.Lock()
 
 # category -> (display label, chart series token) for the "Where it goes" chart
 CATEGORY_META = {
@@ -674,10 +682,27 @@ def reading():
 
     log_prediction(data, response)
     update_breakdown(data)
+    _record_context(data, response)
     print("[{:%H:%M:%S}] {:12s} -> {} (eco {})".format(
         datetime.datetime.now(), data.get("room", "?"), response["message"],
         response["eco_score"]))
     return jsonify(response)
+
+
+def _record_context(reading, response):
+    """Remember each room's latest sensor context + any learning it produced."""
+    room = reading.get("room", "?")
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    with _context_lock:
+        _room_context[room] = {
+            "temp": reading.get("temperature_c"),
+            "humidity": reading.get("humidity"),
+            "ambient": reading.get("ambient_light"),
+            "occupied": bool(reading.get("occupancy", True)),
+            "updated": now,
+        }
+        for ev in response.get("learned_this_step", []) or []:
+            _recent_learning.appendleft({**ev, "room": room, "time": now})
 
 
 def update_breakdown(reading):
@@ -694,6 +719,12 @@ def update_breakdown(reading):
             category = "neutral"
         cats[category] = cats.get(category, 0.0) + watts
         apps[name] = apps.get(name, 0.0) + watts
+        # remember each appliance's real category/essential (from the switch) so
+        # custom device names still get the right type, not a KB-name guess.
+        _appliance_meta[name] = {
+            "category": category,
+            "essential": sw["essential"] if "essential" in sw else _appliance(name).get("essential", False),
+        }
     with _breakdown_lock:
         _breakdown_by_device[device_id] = cats
         _appliance_by_device[device_id] = apps
@@ -730,11 +761,11 @@ def _appliances_sorted():
     for name, w in totals.items():
         if w <= 0:
             continue
-        info = _appliance(name)
+        meta = _appliance_meta.get(name) or _appliance(name)
         out.append({
             "name": name, "label": name.replace("_", " ").title(),
-            "category": info.get("category", "neutral"), "watts": round(w, 1),
-            "essential": bool(info.get("essential", False)),
+            "category": meta.get("category", "neutral"), "watts": round(w, 1),
+            "essential": bool(meta.get("essential", False)),
         })
     out.sort(key=lambda d: d["watts"], reverse=True)
     return out
@@ -1026,6 +1057,59 @@ def api_catalog():
     return jsonify(cat)
 
 
+def _comfort_block(room_name):
+    """The room's comfort thresholds from knowledge_base.json (or the default)."""
+    base = _BASE_ROOM_PREFS.get(_slug(room_name), _BASE_ROOM_PREFS.get("default", {}))
+    cb = base.get("comfort", {})
+    return {
+        "heat_below_c": cb.get("heat_below_c", 18),
+        "cool_above_c": cb.get("cool_above_c", 26),
+        "light_below": cb.get("light_below", 40),
+    }
+
+
+@app.route("/api/agent")
+def api_agent():
+    """Per-room comfort picture: latest sensor context, the target comfort band,
+    what the RL agent has learned, and what it would do right now — plus a feed of
+    recent learning. Powers the Comfort screen and the dashboard comfort table."""
+    now = datetime.datetime.now()
+    with _context_lock:
+        ctx_by_room = dict(_room_context)
+        recent = list(_recent_learning)[:20]
+    devices = registry_devices()
+    rooms_out = []
+    for rm in registry_rooms():
+        room = rm["name"]
+        stored = ctx_by_room.get(room, {})
+        temp = stored.get("temp")
+        cb = _comfort_block(room)
+        ectx = {
+            "room": room, "temp": temp if temp is not None else 18,
+            "occupied": stored.get("occupied", True), "ambient": stored.get("ambient", 30),
+            "humidity": stored.get("humidity"), "hour": now.hour, "weekend": now.weekday() >= 5,
+        }
+        agent = {c: rl_agent.explain(c, ectx) for c in ("heating", "cooling", "lighting")}
+        state = "unknown"
+        if temp is not None:
+            state = "cold" if temp < cb["heat_below_c"] else \
+                    "warm" if temp > cb["cool_above_c"] else "comfortable"
+        devs = [{
+            "name": d["name"], "category": d.get("category", "neutral"),
+            "cat_label": CATEGORY_META.get(d.get("category", "neutral"), ("Appliances", ""))[0],
+            "watts": d.get("watts", 0) * max(1, d.get("quantity", 1)),
+            "essential": bool(d.get("essential", False)),
+        } for d in devices if d.get("room_id") == rm["id"]]
+        rooms_out.append({
+            "room": room, "context": stored, "state": state,
+            "comfort": dict(cb,
+                            learned_heat_c=rl_agent.learned_comfort_temperature(room, "heating"),
+                            learned_cool_c=rl_agent.learned_comfort_temperature(room, "cooling")),
+            "agent": agent, "devices": devs,
+        })
+    return jsonify({"rooms": rooms_out, "recent": recent})
+
+
 # --------------------------------------------------------------------------- #
 # Screens (server-rendered; data hydrated client-side from the API above)
 # --------------------------------------------------------------------------- #
@@ -1068,6 +1152,11 @@ def settings():
 @app.route("/forecast")
 def forecast():
     return render_template("forecast.html", active="forecast", title="Forecast", crumb=None)
+
+
+@app.route("/comfort")
+def comfort_screen():
+    return render_template("comfort.html", active="comfort", title="Comfort", crumb=None)
 
 
 @app.route("/projection")

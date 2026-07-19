@@ -253,3 +253,46 @@
   }
   document.addEventListener('DOMContentLoaded', () => { hydrateChrome(); bellSetup(); setInterval(hydrateChrome, 15000); });
 })();
+
+/* ---- v5: comfort/RL icons + tag + comfort-state helpers ---- */
+(function () {
+  const EF = window.EF;
+  Object.assign(EF.IC, {
+    thermometer:'<path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>',
+    droplet:'<path d="M12 2.7 6.7 8a7.5 7.5 0 1 0 10.6 0z"/>',
+    sun2:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    snow:'<path d="M12 2v20M4 6l16 12M20 6 4 18M2 12h20"/>',
+    flame:'<path d="M12 2s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 1-3s0 2 2 2c1.5 0 1-3 1-4 0-2 0-3 1-5z"/>',
+    cpu:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/>',
+    wind:'<path d="M3 8h10a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/>',
+    bulb:'<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12c.6.6 1 1.4 1 2h6c0-.6.4-1.4 1-2A7 7 0 0 0 12 2z"/>',
+    user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    userx:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 12-5"/><path d="M17 8l4 4M21 8l-4 4"/>'
+  });
+  const TONE = { green:'t-green', blue:'t-blue', amber:'t-amber', violet:'t-violet', rose:'t-rose', gray:'t-gray' };
+  EF.tag = function (label, tone, icon) {
+    return '<span class="ef-tag ' + (TONE[tone] || 't-gray') + '">' +
+      (icon ? EF.svg(icon, 12) : '') + EF.esc(label) + '</span>';
+  };
+  // room comfort state -> {label, tone, icon}
+  EF.comfortState = function (state) {
+    return ({
+      cold:      { label: 'Cold',        tone: 'blue',  icon: 'snow' },
+      warm:      { label: 'Warm',        tone: 'amber', icon: 'sun2' },
+      comfortable:{ label: 'Comfortable', tone: 'green', icon: 'check' },
+    })[state] || { label: 'No reading', tone: 'gray', icon: 'thermometer' };
+  };
+  const CAT_TAG = {
+    heating:  { tone: 'amber',  icon: 'flame' },
+    cooling:  { tone: 'blue',   icon: 'wind' },
+    lighting: { tone: 'violet', icon: 'bulb' },
+    neutral:  { tone: 'gray',   icon: 'plug' },
+  };
+  EF.catTag = function (category, label) {
+    const c = CAT_TAG[category] || CAT_TAG.neutral;
+    return EF.tag(label || category, c.tone, c.icon);
+  };
+  EF.confTag = function (conf) {
+    return EF.tag((conf || 'new') + ' confidence', conf === 'high' ? 'green' : conf === 'medium' ? 'amber' : 'gray');
+  };
+})();

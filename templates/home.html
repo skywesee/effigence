@@ -41,6 +41,36 @@
   </div>
   <div class="ef-card-foot" id="roomsFoot"></div>
 </section>
+
+<div class="ef-grid-2">
+  <section class="ef-card" id="comfort">
+    <div class="ef-card-head"><h3>Comfort right now</h3><a class="ef-btn secondary" href="/comfort">Automation</a></div>
+    <div class="ef-card-body p0">
+      <div class="ef-table-wrap">
+        <table class="ef-table">
+          <thead><tr><th scope="col">Room</th><th scope="col">Feels</th>
+            <th scope="col">Comfort range</th><th scope="col">Heating</th></tr></thead>
+          <tbody id="comfortRows"></tbody>
+        </table>
+      </div>
+      <div id="comfortState"></div>
+    </div>
+  </section>
+
+  <section class="ef-card" id="devicesOn">
+    <div class="ef-card-head"><h3>Devices on now</h3><span class="ef-mono" id="devOnMeta"></span></div>
+    <div class="ef-card-body p0">
+      <div class="ef-table-wrap">
+        <table class="ef-table">
+          <thead><tr><th scope="col">Device</th><th scope="col">Type</th>
+            <th scope="col" class="num">Power</th><th scope="col" class="num">₹/hr</th></tr></thead>
+          <tbody id="devOnRows"></tbody>
+        </table>
+      </div>
+      <div id="devOnState"></div>
+    </div>
+  </section>
+</div>
 {% endblock %}
 
 {% block script %}
@@ -50,11 +80,13 @@ function greeting(){ const h=new Date().getHours(); return h<12?'Good morning':h
 
 async function refresh(){
   try{
-    const [summary,latest,series,feed]=await Promise.all([
-      EF.fetchJSON('/api/summary'),EF.fetchJSON('/api/latest'),EF.fetchJSON('/api/series'),EF.fetchJSON('/api/feed')]);
+    const [summary,latest,series,feed,agent,appliances]=await Promise.all([
+      EF.fetchJSON('/api/summary'),EF.fetchJSON('/api/latest'),EF.fetchJSON('/api/series'),EF.fetchJSON('/api/feed'),
+      EF.fetchJSON('/api/agent'),EF.fetchJSON('/api/appliances')]);
     lastSeries=series;
     if(!latest.length){ firstRun(); return; }
     renderHero(summary,feed); renderStats(latest,series); renderTips(feed); renderRooms(latest,series); renderUsage(series);
+    renderComfort(agent.rooms); renderDevicesOn(appliances);
   }catch(e){
     document.getElementById('hero').innerHTML='';
     const rs=document.getElementById('roomsState'); if(rs) EF.state(rs,'error');
@@ -154,6 +186,29 @@ function renderUsage(s){
     {label:'A usual day',data:comb.map(()=>typ),borderColor:c6,borderDash:[4,4],fill:false,pointRadius:0,borderWidth:1.4}]};
   if(!usageChart) usageChart=new Chart(ctx,{type:'line',data,options:EF.baseChartOpts()});
   else{usageChart.data=data;usageChart.options=EF.baseChartOpts();usageChart.update();}
+}
+function renderComfort(rooms){
+  const tb=document.getElementById('comfortRows'), st=document.getElementById('comfortState');
+  if(!rooms||!rooms.length){ tb.innerHTML=''; EF.state(st,'empty',{icon:'thermometer',t:'No rooms yet'}); return; }
+  st.innerHTML='';
+  tb.innerHTML=rooms.map(r=>{const cs=EF.comfortState(r.state), c=r.comfort, temp=(r.context||{}).temp;
+    const h=r.agent&&r.agent.heating&&r.agent.heating.known
+      ? EF.tag(r.agent.heating.would_do==='on'?'On':'Off', r.agent.heating.would_do==='on'?'amber':'gray', r.agent.heating.would_do==='on'?'flame':null)
+      : EF.tag('Auto','gray');
+    return '<tr><td class="ef-place">'+EF.esc(r.room)+'</td>'+
+      '<td>'+EF.tag((temp!=null?(+temp).toFixed(0)+'° · ':'')+cs.label, cs.tone, cs.icon)+'</td>'+
+      '<td class="ef-mono">'+c.heat_below_c+'–'+c.cool_above_c+'°C</td>'+
+      '<td>'+h+'</td></tr>';}).join('');
+}
+function renderDevicesOn(appls){
+  const tb=document.getElementById('devOnRows'), st=document.getElementById('devOnState');
+  document.getElementById('devOnMeta').textContent=appls.length?appls.length+' on':'';
+  if(!appls.length){ tb.innerHTML=''; EF.state(st,'empty',{icon:'plug',t:'Nothing on',p:'Devices show here when they switch on.'}); return; }
+  st.innerHTML='';
+  tb.innerHTML=appls.map(a=>'<tr><td class="ef-place" style="text-transform:none">'+EF.esc(a.label)+'</td>'+
+    '<td>'+EF.catTag(a.category,a.cat_label)+'</td>'+
+    '<td class="num ef-mono">'+(a.watts>=1000?(a.watts/1000).toFixed(1)+' kW':Math.round(a.watts)+' W')+'</td>'+
+    '<td class="num ef-mono">₹'+a.cost_hr.toFixed(1)+'</td></tr>').join('');
 }
 document.getElementById('winSel').addEventListener('change',()=>renderUsage(lastSeries));
 window.EF_onTheme=()=>renderUsage(lastSeries);
