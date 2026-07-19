@@ -62,7 +62,9 @@ function renderRooms(rooms){
     const cs=EF.comfortState(r.state);
     const learned=[];
     if(r.comfort.learned_heat_c) learned.push(EF.tag('learned warm at '+r.comfort.learned_heat_c+'°','violet','cpu'));
-    return '<div class="ef-croom"><div class="ef-croom-head"><h3>'+EF.esc(r.room)+'</h3>'+EF.tag(cs.label,cs.tone,cs.icon)+'</div>'+
+    return '<div class="ef-croom"><div class="ef-croom-head"><h3>'+EF.esc(r.room)+'</h3>'+
+      '<div style="display:flex;align-items:center;gap:8px">'+EF.tag(cs.label,cs.tone,cs.icon)+
+      '<button class="ef-iconbtn sm" data-edit="'+EF.esc(r.room)+'" aria-label="Edit comfort for '+EF.esc(r.room)+'">'+EF.svg('edit',15)+'</button></div></div>'+
       '<div class="ef-tagrow">'+ctxTags(r)+'</div>'+
       rangeBar(r)+
       (learned.length?'<div class="ef-tagrow">'+learned.join('')+'</div>':'')+
@@ -74,6 +76,30 @@ function renderRooms(rooms){
       '<div class="ef-tagrow">'+(r.devices||[]).map(d=>EF.catTag(d.category, d.name+' · '+Math.round(d.watts)+'W')).join('')+'</div>'+
     '</div>';
   }).join('');
+  grid.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>{
+    const room=b.getAttribute('data-edit');
+    editComfort(rooms.find(x=>x.room===room));
+  }));
+}
+
+function editComfort(r){
+  const c=r.comfort;
+  const body=
+    '<p class="hint" style="margin:-4px 0 4px">Tell the assistant what “comfortable” means in '+EF.esc(r.room)+'.</p>'+
+    '<div style="display:flex;gap:12px">'+
+      '<div class="ef-field" style="flex:1"><label for="hb">Heat below (°C)</label><input class="ef-input" id="hb" type="number" min="10" max="30" value="'+c.heat_below_c+'"><span class="hint">Warm the room when it’s colder than this.</span></div>'+
+      '<div class="ef-field" style="flex:1"><label for="ca">Cool above (°C)</label><input class="ef-input" id="ca" type="number" min="18" max="33" value="'+c.cool_above_c+'"><span class="hint">Cool the room when it’s warmer than this.</span></div></div>'+
+    '<div class="ef-field"><label for="lb">Lights below (brightness)</label><input class="ef-input" id="lb" type="number" min="0" max="100" value="'+c.light_below+'"><span class="hint">Turn lights on when the room is darker than this (0–100).</span></div>';
+  EF.modal({title:'Comfort · '+r.room, body,
+    foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>Save</button>',
+    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async()=>{
+      const hb=+bd.querySelector('#hb').value, ca=+bd.querySelector('#ca').value, lb=+bd.querySelector('#lb').value;
+      if(ca<=hb){ EF.toast('“Cool above” should be higher than “heat below”','alert'); return; }
+      const patch={room_prefs:{}}; patch.room_prefs[r.room]={heat_below_c:hb,cool_above_c:ca,light_below:lb};
+      try{ const res=await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)}); if(!res.ok)throw 0;
+        close(); EF.toast('Comfort updated for '+r.room,'check'); refresh(); }
+      catch(e){ EF.toast("Couldn't save",'alert'); }
+    }); }});
 }
 
 function renderLearn(rows){

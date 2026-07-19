@@ -347,7 +347,15 @@ def update_settings(patch):
         if "notify" in patch and isinstance(patch["notify"], dict):
             s["notify"].update({k: bool(v) for k, v in patch["notify"].items()})
         if "room_prefs" in patch and isinstance(patch["room_prefs"], dict):
-            s["room_prefs"] = patch["room_prefs"]
+            if patch.get("replace_prefs"):
+                s["room_prefs"] = patch["room_prefs"]  # full reset
+            else:
+                # merge per room, so the Comfort and Settings screens (which each
+                # edit different keys of the same room) don't overwrite each other.
+                rp = s.setdefault("room_prefs", {})
+                for room, vals in patch["room_prefs"].items():
+                    if isinstance(vals, dict):
+                        rp.setdefault(room, {}).update(vals)
         _save_registry(_REG)
     _rebuild_room_prefs()
     return registry_settings()
@@ -1058,14 +1066,19 @@ def api_catalog():
 
 
 def _comfort_block(room_name):
-    """The room's comfort thresholds from knowledge_base.json (or the default)."""
-    base = _BASE_ROOM_PREFS.get(_slug(room_name), _BASE_ROOM_PREFS.get("default", {}))
-    cb = base.get("comfort", {})
-    return {
-        "heat_below_c": cb.get("heat_below_c", 18),
-        "cool_above_c": cb.get("cool_above_c", 26),
-        "light_below": cb.get("light_below", 40),
+    """The room's comfort thresholds — knowledge-base defaults, overridden by
+    anything the user has edited in the app (settings.room_prefs)."""
+    base = _BASE_ROOM_PREFS.get(_slug(room_name), _BASE_ROOM_PREFS.get("default", {})).get("comfort", {})
+    out = {
+        "heat_below_c": base.get("heat_below_c", 18),
+        "cool_above_c": base.get("cool_above_c", 26),
+        "light_below": base.get("light_below", 40),
     }
+    ov = _REG["settings"].get("room_prefs", {}).get(room_name, {})
+    for k in out:
+        if ov.get(k) is not None:
+            out[k] = ov[k]
+    return out
 
 
 @app.route("/api/agent")

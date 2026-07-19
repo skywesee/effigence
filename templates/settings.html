@@ -63,7 +63,7 @@ async function save(){
 function reset(){
   EF.modal({title:'Reset to defaults?', body:'<p style="margin:0;color:var(--fg-2)">Clears your custom tariff and room settings. Your devices stay as they are.</p>',
     foot:'<button class="ef-btn ghost" data-close>Keep mine</button><button class="ef-btn danger" id="doReset">Reset</button>',
-    onMount(bd,close){ bd.querySelector('#doReset').addEventListener('click',async()=>{ await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tariff:'',room_prefs:{}})}); close(); EF.toast('Back to defaults','check'); load(); }); }});
+    onMount(bd,close){ bd.querySelector('#doReset').addEventListener('click',async()=>{ await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tariff:'',room_prefs:{},replace_prefs:true})}); close(); EF.toast('Back to defaults','check'); load(); }); }});
 }
 load();
 </script>
