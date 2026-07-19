@@ -82,8 +82,11 @@ ROOM_PREFERENCES = KB.get("room_preferences", {})
 TIP_TEMPLATES = KB.get("tip_templates", {})
 ECO_LABELS = KB.get("eco_score_labels", {})
 
-# learning layer config (occupancy patterns + override suppression)
+# learning layer: occupancy patterns (learning.py) + the reinforcement-learning
+# controller (rl_agent.py) that chooses each appliance's on/off and learns your
+# comfort from overrides.
 import learning  # noqa: E402
+import rl_agent  # noqa: E402
 _LEARN = KB.get("learning", {})
 OVERRIDE_THRESHOLD = _LEARN.get("override_threshold", 3)
 OVERRIDE_WINDOW_MIN = _LEARN.get("override_window_minutes", 30)
@@ -404,105 +407,106 @@ def _tip(key, **kw):
         return template
 
 
-def decide(reading, device_id="unknown", notices=None):
-    """Return a list of switch actions for a reading.
+def _gate_actions(category, ctx):
+    """Which actions are sane to even consider in an occupied room (safety
+    envelope). The RL agent only ever chooses among these — it can never heat a
+    hot room or cool a cold one."""
+    t = ctx["temp"]
+    if category == "heating":
+        return ["off", "on"] if t < 24 else ["off"]
+    if category == "cooling":
+        return ["off", "on"] if t > 20 else ["off"]
+    if category == "lighting":
+        return ["off", "on"]
+    return ["off"]
 
-    Rules, in priority order per switch:
-      1. Empty room -> turn off non-essential loads. When the room has an
-         ``empty`` preference, honour exactly the categories it names; otherwise
-         fall back to "any non-essential load that is on".
-      2. Heating in a peak-tariff hour -> reduce.
-      3. Occupied but already at/above the room's comfort temp -> reduce heating.
-      4. Lighting on with plenty of ambient daylight -> off.
 
-    Suggestions the household keeps undoing are suppressed by the learning layer;
-    when that happens a friendly notice is appended to ``notices`` (if provided).
+def _reason_for(category, action, occupied, explored):
+    if not occupied:
+        return "room empty"
+    if explored:
+        return "learning (trying an option)"
+    label = {"heating": "heater", "cooling": "cooling", "lighting": "light"}.get(category, category)
+    return "learned: {} {}".format(label, action)
+
+
+def decide(reading, device_id="unknown"):
+    """Decide the target state of every controllable appliance.
+
+    A reinforcement-learning agent (``rl_agent``) chooses on/off for each
+    heating / cooling / lighting load within a fixed safety envelope, then learns
+    from whether the user accepts or undoes the command. Essential loads (fridge,
+    router) and custom 'appliance' devices are never controlled.
     """
-    actions = []
+    commands = []
     hour = datetime.datetime.now().hour
-    occupied = reading.get("occupancy", True)
-    is_peak = hour in PEAK_HOURS
-    ambient = reading.get("ambient_light", 0)
-    temp_c = reading.get("temperature_c", 18)
     room = reading.get("room", "?")
-
-    prefs = ROOM_PREFERENCES.get(room, ROOM_PREFERENCES.get("default", {}))
-    empty_off = _empty_off_categories(prefs)
-    comfort = _comfort_temp(prefs)
+    occupied = reading.get("occupancy", True)
+    is_weekend = datetime.datetime.now().weekday() >= 5
+    ctx = {
+        "room": room, "temp": reading.get("temperature_c", 18),
+        "occupied": bool(occupied), "ambient": reading.get("ambient_light", 0),
+        "humidity": reading.get("humidity"), "hour": hour, "weekend": is_weekend,
+    }
 
     for sw in reading.get("switches", []):
         name = sw["name"]
         state = sw.get("state", "off")
         info = _appliance(name)
-        # a switch may carry its own category / essential / watts (custom devices);
-        # fall back to the knowledge base when it doesn't.
+        # a switch may carry its own category / essential (custom devices); fall
+        # back to the knowledge base when it doesn't.
         category = sw.get("category") or info.get("category", "neutral")
         essential = sw["essential"] if "essential" in sw else info.get("essential", False)
-        power_w = sw.get("power_w", info.get("watts", 0))
 
-        if state != "on":
-            continue
+        if essential or category not in ("heating", "cooling", "lighting"):
+            continue  # only discretionary comfort loads are agent-controlled
 
-        command = reason = None
-        # 1. empty room
-        if not occupied and not essential and (not empty_off or category in empty_off):
-            command, reason = "off", "room empty"
-        # 2. heating during a peak-tariff hour
-        elif category == "heating" and is_peak:
-            command, reason = "reduce", "peak hour"
-        # 3. occupied and already warm enough for this room's preference
-        elif category == "heating" and comfort is not None and temp_c >= comfort:
-            command, reason = "reduce", "already at comfort temp"
-        # 4. lighting with enough daylight
-        elif category == "lighting" and ambient > 60:
-            command, reason = "off", "enough daylight"
+        # SAFETY ENVELOPE: empty room -> only OFF is allowed (nothing to explore).
+        allowed = ["off"] if not occupied else _gate_actions(category, ctx)
 
-        if command is None:
-            continue
+        nominal_watts = info.get("watts") or sw.get("power_w", 0)
+        action, explored = rl_agent.choose_action(
+            category, ctx, allowed, nominal_watts, device_id, name)
 
-        # learning: stop repeating a suggestion the user keeps overriding
-        if learning.is_suppressed(device_id, name, reason, OVERRIDE_THRESHOLD):
-            if notices is not None:
-                notices.append(_tip("override_stopped", device=name, room=room)
-                               or "Stopped suggesting {} in {}.".format(name, room))
-            continue
+        if action != state:  # only command a change
+            commands.append({
+                "switch": name, "command": action,
+                "reason": _reason_for(category, action, occupied, explored),
+                "category": category,
+                "watts": sw.get("power_w", 0) or nominal_watts,
+            })
 
-        actions.append(_action(name, command, reason, category, power_w))
-
-    return actions
+    return commands
 
 
-def _action(name, command, reason, category, power_w):
-    """Build one action dict, with a human message from tip_templates."""
-    # estimate the saving from switching this load for ~1 hour
-    kwh_saved = round(power_w / 1000.0, 2)
-    rupees_saved = round(kwh_saved * current_tariff(), 2)
-
+def format_command_message(cmd, room):
+    """Human message for one command, from tip_templates where one fits."""
+    reason = cmd["reason"]
+    device = cmd["switch"]
+    action = cmd["command"]
+    kwh = round(cmd.get("watts", 0) / 1000.0, 2)
     if reason == "room empty":
-        msg = _tip("room_empty", device=name, kwh=kwh_saved)
-    elif reason == "peak hour":
-        msg = _tip("heating_peak", rupees=rupees_saved)
-    elif reason == "enough daylight":
-        msg = _tip("enough_daylight", device=name, room="this room")
-    else:
-        msg = None
-    if not msg:
-        msg = "{} {} ({})".format(name, command, reason)
-
-    return {
-        "switch": name,
-        "command": command,
-        "reason": reason,
-        "category": category,
-        "message": msg,
-    }
+        return _tip("room_empty", device=device, kwh=kwh) or \
+            "{} switched off — room empty.".format(device)
+    if reason.startswith("learned:"):
+        return "{} switched {} — learned from your habits.".format(device, action)
+    if reason.startswith("learning"):
+        return "{} switched {} — trying this to learn what you prefer.".format(device, action)
+    return "{} {} ({})".format(device, action, reason)
 
 
-def build_response(reading):
-    device_id = reading.get("device_id", "unknown")
+def build_response(reading, device_id=None):
+    device_id = device_id or reading.get("device_id", "unknown")
     room = reading.get("room", "unknown")
     hour = datetime.datetime.now().hour
     occupied = reading.get("occupancy", True)
+    is_weekend = datetime.datetime.now().weekday() >= 5
+    peak = hour in PEAK_HOURS
+    ctx = {
+        "room": room, "temp": reading.get("temperature_c", 18),
+        "occupied": bool(occupied), "ambient": reading.get("ambient_light", 0),
+        "humidity": reading.get("humidity"), "hour": hour, "weekend": is_weekend,
+    }
 
     total_w = sum(s.get("power_w", 0) for s in reading.get("switches", []))
     base_load = total_w / 1000.0
@@ -515,25 +519,22 @@ def build_response(reading):
     )
     co2, cost, trees = to_carbon_cost(kwh_est)
 
-    # learning layer: note overrides, learn occupancy patterns, decide, remember
-    learning.check_and_record_override(device_id, reading.get("switches", []), OVERRIDE_WINDOW_MIN)
+    # 1) LEARN: grade the commands we issued last time against what the user did.
+    learned = rl_agent.settle(device_id, ctx, reading.get("switches", []), peak, OVERRIDE_WINDOW_MIN)
     learning.update_room_pattern(room, hour, occupied)
-    notices = []
-    actions = decide(reading, device_id, notices)
-    learning.record_actions(device_id, actions)
+    # 2) DECIDE: choose new commands (also records them for next-round grading).
+    commands = decide(reading, device_id)
 
-    waste = sum(1 for a in actions if a["command"] in ("off", "reduce"))
+    # 'waste' = loads we had to switch off/cut (turning something ON for comfort
+    # is never waste), so eco-score reflects how much the room was over-consuming.
+    waste = sum(1 for c in commands if c["command"] in ("off", "reduce"))
     eco_score = max(0, 100 - waste * 12)
 
-    if not actions:
-        # nothing to trim -> positive reinforcement from tip_templates
+    if not commands:
         msg = _tip("good_job", kwh=round(kwh_est, 2), trees=trees) or "All good."
     else:
-        msg = "; ".join(a["message"] for a in actions)
-    if notices:
-        msg += " " + " ".join(notices)
+        msg = " ".join(format_command_message(c, room) for c in commands)
 
-    # a learned occupancy insight, if this room is usually quiet now too
     typical = learning.typical_occupancy(room, hour, PATTERN_MIN_SAMPLES)
     if not occupied and typical is not None and typical < 0.2:
         msg += " " + (_tip("pattern_insight", room=room, pct=int(typical * 100))
@@ -542,7 +543,7 @@ def build_response(reading):
     return {
         "device_id": device_id,
         "room": room,
-        "actions": actions,
+        "commands": commands,
         "estimated_kwh": round(kwh_est, 2),
         "co2_kg": co2,
         "cost_rupees": cost,
@@ -551,6 +552,10 @@ def build_response(reading):
         "eco_label": eco_label(eco_score),
         "message": msg,
         "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
+        "learned_this_step": learned,
+        "agent_view": {
+            cat: rl_agent.explain(cat, ctx) for cat in ("heating", "cooling", "lighting")
+        },
         "estimate_scope": (
             "Full-day estimate under current conditions - recalculated fresh on "
             "every reading, not a running total."

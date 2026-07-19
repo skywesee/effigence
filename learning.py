@@ -50,9 +50,16 @@ def record_actions(device_id, actions):
 
 
 def check_and_record_override(device_id, switches, window_minutes=30):
+    """Detect commands the user just reversed, in BOTH directions:
+      - brain said off/reduce but the switch is now on  -> user forced it ON
+      - brain said on         but the switch is now off -> user forced it OFF
+    Increments the suppression counter (as before) and also returns a list of
+    override events so the caller can learn the user's comfort boundary from the
+    sensor context of this same reading."""
     now = datetime.datetime.now()
     overrides = _load(OVERRIDES_FILE, {})
     changed = False
+    events = []
 
     for sw in switches:
         key = (device_id, sw["name"])
@@ -64,14 +71,25 @@ def check_and_record_override(device_id, switches, window_minutes=30):
             continue
 
         state = sw.get("state", "off")
-        was_reversed = last["command"] in ("off", "reduce") and state == "on"
-        if was_reversed:
-            okey = f"{device_id}:{sw['name']}:{last['reason']}"
-            overrides[okey] = overrides.get(okey, 0) + 1
-            changed = True
+        cmd = last["command"]
+        forced_on = cmd in ("off", "reduce") and state == "on"
+        forced_off = cmd == "on" and state == "off"
+        if not (forced_on or forced_off):
+            continue
+
+        okey = f"{device_id}:{sw['name']}:{last['reason']}"
+        overrides[okey] = overrides.get(okey, 0) + 1
+        changed = True
+        events.append({
+            "switch": sw["name"],
+            "reason": last["reason"],
+            "brain_command": cmd,
+            "forced_on": forced_on,
+        })
 
     if changed:
         _save(OVERRIDES_FILE, overrides)
+    return events
 
 
 def is_suppressed(device_id, switch_name, reason, threshold=3):

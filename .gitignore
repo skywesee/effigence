@@ -7,3 +7,8 @@ device_registry.json
 room_patterns.json
 override_counts.json
 brain_backend_ref.py
+qtable.json
+rl_pending.json
+comfort_profile.json
+comfort_observations.json
+occupancy_ql.json

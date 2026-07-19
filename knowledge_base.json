@@ -50,19 +50,23 @@
   "peak_hours": [18, 19, 20, 21],
   "room_preferences": {
     "living_room": {
+      "comfort":          { "heat_below_c": 20, "cool_above_c": 26, "light_below": 40 },
       "evening_occupied": { "lights": "on", "temp_c": 22 },
-      "empty":            { "lights": "off", "heater": "off" }
+      "empty":            { "lights": "off", "heater": "off", "fan": "off" }
     },
     "bedroom": {
+      "comfort":        { "heat_below_c": 19, "cool_above_c": 27, "light_below": 35 },
       "night_occupied": { "lights": "dim", "temp_c": 20 },
-      "empty":          { "lights": "off", "heater": "off" }
+      "empty":          { "lights": "off", "heater": "off", "fan": "off" }
     },
     "kitchen": {
-      "occupied":         { "lights": "on" },
-      "empty":            { "lights": "off", "heater": "off" }
+      "comfort":  { "heat_below_c": 18, "cool_above_c": 28, "light_below": 45 },
+      "occupied": { "lights": "on" },
+      "empty":    { "lights": "off", "heater": "off", "fan": "off" }
     },
     "default": {
-      "empty": { "lights": "off", "heater": "off" }
+      "comfort": { "heat_below_c": 18, "cool_above_c": 26, "light_below": 40 },
+      "empty":   { "lights": "off", "heater": "off", "fan": "off" }
     }
   },
   "eco_score_labels": {
@@ -77,7 +81,7 @@
     "enough_daylight": "Plenty of daylight in {room} right now - switching off {device} instead of running it unnecessarily.",
     "high_month": "Predicted bill is {pct}% over your goal - main driver is {device}.",
     "good_job": "Nice - you saved {kwh} kWh this period, about {trees} tree-months of CO2.",
-    "override_stopped": "Noticed you keep turning {device} back on in {room} - I've stopped suggesting we switch it off there.",
+    "override_stopped": "Noticed you keep changing {device} back in {room} - I've stopped controlling it there automatically.",
     "pattern_insight": "{room} is usually quiet around this time too - {pct}% occupied historically."
   },
   "learning": {

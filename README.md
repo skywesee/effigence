@@ -9,6 +9,19 @@ and a nine-screen app makes it all human.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/natiqnabi/effigence)
 
+## How it decides (reinforcement learning)
+
+The controller is a tabular **Q-learning agent** (`rl_agent.py`): for every
+heating / cooling / lighting load it chooses on/off within a fixed safety
+envelope (empty room → off only; never heat a hot room), then learns from whether
+you accept or undo the command — an override scores −10, an accepted command +1
+plus an energy bonus, so comfort always wins and savings are the tie-breaker. It
+warm-starts from common-sense rules, needs no pre-collected dataset, and converges
+in a day or two per room. `python3 test_rl.py` proves it: against a hidden-preference
+user the override rate falls ~8%→1% within 100 readings and it recovers the exact
+comfort boundaries. `learning.py` still tracks occupancy patterns; `comfort.py` and
+`occupancy_ql.py` are optional standalone learners with their own tests.
+
 The blueprint (`render.yaml`) retrains the model during build and starts the app
 in **demo mode** (`DEMO_MODE=1`): the brain generates realistic winter readings
 for its registered rooms every 20 s, so the deployed app is alive with real
