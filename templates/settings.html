@@ -57,8 +57,9 @@ async function save(){
   document.querySelectorAll('[data-autooff]').forEach(b=>{const r=b.getAttribute('data-autooff');room_prefs[r]=room_prefs[r]||{};room_prefs[r].auto_off=b.classList.contains('on');});
   const patch={home_name:document.getElementById('home').value, tariff:document.getElementById('tariff').value,
     notify:{tips:document.getElementById('n_tips').classList.contains('on'), milestones:document.getElementById('n_miles').classList.contains('on')}, room_prefs};
+  const btn=document.getElementById('save'); EF.btnLoading(btn,true);
   try{ const r=await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)}); if(!r.ok)throw 0; S=await r.json(); render(); EF.toast('Saved','check'); }
-  catch(e){ EF.toast("Couldn't save",'alert'); }
+  catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't save",'alert'); }
 }
 function reset(){
   EF.modal({title:'Reset to defaults?', body:'<p style="margin:0;color:var(--fg-2)">Clears your custom tariff and room settings. Your devices stay as they are.</p>',

@@ -576,3 +576,103 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .ef-searchbox input::placeholder{color:var(--fg-3);}
 .ef-searchbox:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
 @media (max-width:620px){ .ef-searchbox input{width:90px;} .ef-toolbar .ef-seg button{padding:0 10px;} }
+
+/* ===========================================================================
+   v7 — bug fixes (missing tokens), neutral iron-gray dark mode,
+   consistent controls, and micro-interactions (shine, hover, press, loading).
+   =========================================================================== */
+:root{
+  /* these were referenced by modals/toasts but never defined -> square,
+     un-animated modals. Define them so modals round + animate. */
+  --radius-modal:16px;
+  --duration-base:200ms; --duration-slow:320ms;
+  --ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --ring:0 0 0 3px var(--accent-soft);
+}
+/* Neutral "iron-gray" dark palette — even RGB, lifted off pure black,
+   teal-green stays the single 10% accent. Overrides earlier dark blocks. */
+[data-theme="dark"]{
+  --bg-0:#17181B; --bg-1:#1E2023; --bg-2:#26282C; --bg-3:#2F3236; --bg-inset:#121316;
+  --border-1:#32353A; --border-2:#43474D;
+  --fg-1:#ECEDEE; --fg-2:#B3B7BD; --fg-3:#888D94; --fg-inverse:#08130F;
+  --shadow-1:0 1px 2px rgba(0,0,0,.4);
+  --shadow-2:0 12px 34px rgba(0,0,0,.5);
+}
+
+/* ---- Consistent, smooth controls ---------------------------------------- */
+.ef-btn,.ef-iconbtn,.ef-chip,.ef-pick,.ef-nav-item,.ef-seg button,.ef-switch,
+.ef-filter select,.ef-card,.ef-stat,.ef-dev,.ef-croom,.ef-equiv .item{
+  transition:background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+}
+/* unified button + icon-button heights */
+.ef-btn{min-height:40px;position:relative;overflow:hidden;isolation:isolate;}
+.ef-iconbtn{width:40px;height:40px;}
+.ef-iconbtn.sm{width:34px;height:34px;}
+.ef-chip,.ef-pick{min-height:40px;}
+/* toolbar controls share one height so the row lines up */
+.ef-searchbox,.ef-filter select{height:36px;}
+.ef-seg button{min-height:30px;}
+
+/* hover lift + active press for every button-like control */
+.ef-btn:hover{transform:translateY(-1px);box-shadow:var(--shadow-2);}
+.ef-btn:active{transform:translateY(0) scale(.98);box-shadow:none;}
+.ef-btn.ghost:hover,.ef-btn.secondary:hover{box-shadow:var(--shadow-1);}
+.ef-iconbtn:active{transform:scale(.92);}
+.ef-chip:hover,.ef-pick:hover{transform:translateY(-1px);}
+.ef-chip:active,.ef-pick:active{transform:translateY(0) scale(.98);}
+.ef-nav-item:hover{transform:translateX(2px);}
+.ef-seg button:active{transform:scale(.96);}
+.ef-switch:active::after{width:23px;}
+
+/* shine sweep across primary/danger buttons on hover */
+.ef-btn::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
+  transform:translateX(-120%);opacity:0;}
+.ef-btn:hover::after{animation:efshine .7s var(--ease-out);}
+.ef-btn.ghost::after,.ef-btn.secondary::after{background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.14) 50%,transparent 70%);}
+@keyframes efshine{0%{transform:translateX(-120%);opacity:0;}25%{opacity:1;}100%{transform:translateX(120%);opacity:0;}}
+.ef-btn > *{position:relative;z-index:2;}
+
+/* gentle hover lift for content cards */
+.ef-stat:hover,.ef-dev:hover,.ef-equiv .item:hover,.ef-croom:hover{
+  transform:translateY(-2px);box-shadow:var(--shadow-2);border-color:var(--border-2);}
+
+/* consistent focus ring on every interactive element */
+.ef-btn:focus-visible,.ef-iconbtn:focus-visible,.ef-chip:focus-visible,
+.ef-pick:focus-visible,.ef-nav-item:focus-visible,.ef-seg button:focus-visible,
+.ef-switch:focus-visible{outline:none;box-shadow:var(--ring);}
+
+/* ---- Loading spinner + button loading state ----------------------------- */
+.ef-spin{display:inline-block;width:16px;height:16px;border-radius:50%;
+  border:2px solid currentColor;border-top-color:transparent;animation:efspin .6s linear infinite;}
+@keyframes efspin{to{transform:rotate(360deg);}}
+.ef-btn.is-loading{color:var(--fg-inverse);pointer-events:none;}
+.ef-btn.is-loading::after{display:none;}
+.ef-btn.ghost.is-loading,.ef-btn.secondary.is-loading{color:var(--fg-2);}
+.ef-btn.danger.is-loading{color:var(--danger);}
+
+/* card intro fade so refreshed content doesn't pop */
+@keyframes effadein{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+.ef-fade-in{animation:effadein var(--duration-slow) var(--ease-out);}
+
+/* modal + toast now animate on a real duration (tokens were missing) */
+.ef-modal-backdrop{transition:opacity var(--duration-base) var(--ease-out);}
+.ef-modal{border-radius:var(--radius-modal);
+  transition:transform var(--duration-base) var(--ease-spring),opacity var(--duration-base) var(--ease-out);opacity:0;}
+.ef-modal-backdrop.open .ef-modal{opacity:1;}
+.ef-toast{transition:transform var(--duration-base) var(--ease-out),opacity var(--duration-base) var(--ease-out);}
+
+/* status/live dots keep a soft pulse */
+.ef-stat-live i{animation:efpulse 2s infinite;}
+
+/* respect reduced-motion: kill transforms + sweeps, keep opacity fades */
+@media (prefers-reduced-motion:reduce){
+  *,*::after,*::before{animation-duration:.001ms!important;animation-iteration-count:1!important;
+    transition-duration:.001ms!important;}
+  .ef-btn:hover,.ef-chip:hover,.ef-pick:hover,.ef-stat:hover,.ef-dev:hover,
+  .ef-equiv .item:hover,.ef-croom:hover,.ef-nav-item:hover{transform:none;}
+}

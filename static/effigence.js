@@ -21,7 +21,10 @@
     car:'<path d="M5 13l1.5-4.5A2 2 0 0 1 8.4 7h7.2a2 2 0 0 1 1.9 1.5L19 13"/><path d="M4 13h16v4a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><circle cx="7.5" cy="16" r="0"/>',
     plug:'<path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 0 1-10 0z"/><path d="M12 16v4"/>',
     spark:'<path d="M12 3l1.6 4.6L18 9l-4.4 1.4L12 15l-1.6-4.6L6 9l4.4-1.4z"/>',
-    tip:'<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12c.6.6 1 1.4 1 2h6c0-.6.4-1.4 1-2A7 7 0 0 0 12 2z"/>'
+    tip:'<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12c.6.6 1 1.4 1 2h6c0-.6.4-1.4 1-2A7 7 0 0 0 12 2z"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+    filter:'<path d="M22 3H2l8 9.5V19l4 2v-8.5z"/>',
+    spinner:'<path d="M12 2a10 10 0 1 0 10 10" opacity="1"/>'
   };
   function svg(name, size) {
     size = size || 16;
@@ -139,6 +142,27 @@
     setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 250); }, 2600);
   };
 
+  /* Put a button into a spinner/disabled loading state (and back). */
+  EF.btnLoading = function (btn, on) {
+    if (!btn) return;
+    if (on) {
+      if (btn.dataset.loading === '1') return;
+      btn.dataset.loading = '1';
+      btn.dataset.label = btn.innerHTML;
+      btn.classList.add('is-loading');
+      btn.setAttribute('aria-busy', 'true');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="ef-spin" aria-hidden="true"></span>';
+    } else {
+      if (btn.dataset.loading !== '1') return;
+      btn.dataset.loading = '';
+      btn.classList.remove('is-loading');
+      btn.removeAttribute('aria-busy');
+      btn.disabled = false;
+      if (btn.dataset.label != null) btn.innerHTML = btn.dataset.label;
+    }
+  };
+
   EF.closeModal = function (bd) { if (!bd) return; bd.classList.remove('open'); setTimeout(() => bd.remove(), 220); };
   EF.modal = function (cfg) {
     const bd = document.createElement('div'); bd.className = 'ef-modal-backdrop';
@@ -155,6 +179,11 @@
     document.addEventListener('keydown', onEsc);
     requestAnimationFrame(() => bd.classList.add('open'));
     if (cfg.onMount) cfg.onMount(bd, close);
+    // focus the first field for keyboard users (skip the close button)
+    setTimeout(() => {
+      const f = bd.querySelector('.ef-modal-body input, .ef-modal-body select, .ef-modal-body textarea');
+      if (f) { try { f.focus(); } catch (e) {} }
+    }, 60);
     return { bd, close };
   };
 

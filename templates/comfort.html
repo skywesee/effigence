@@ -92,13 +92,15 @@ function editComfort(r){
     '<div class="ef-field"><label for="lb">Lights below (brightness)</label><input class="ef-input" id="lb" type="number" min="0" max="100" value="'+c.light_below+'"><span class="hint">Turn lights on when the room is darker than this (0–100).</span></div>';
   EF.modal({title:'Comfort · '+r.room, body,
     foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>Save</button>',
-    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async()=>{
+    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async(e)=>{
+      const btn=e.currentTarget;
       const hb=+bd.querySelector('#hb').value, ca=+bd.querySelector('#ca').value, lb=+bd.querySelector('#lb').value;
       if(ca<=hb){ EF.toast('“Cool above” should be higher than “heat below”','alert'); return; }
       const patch={room_prefs:{}}; patch.room_prefs[r.room]={heat_below_c:hb,cool_above_c:ca,light_below:lb};
+      EF.btnLoading(btn,true);
       try{ const res=await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)}); if(!res.ok)throw 0;
         close(); EF.toast('Comfort updated for '+r.room,'check'); refresh(); }
-      catch(e){ EF.toast("Couldn't save",'alert'); }
+      catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't save",'alert'); }
     }); }});
 }
 

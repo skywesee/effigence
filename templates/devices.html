@@ -123,27 +123,32 @@ function openAddRoom(){
   EF.modal({title:'Add a room',
     body:'<div class="ef-field"><label for="rn">Room name</label><input class="ef-input" id="rn" placeholder="e.g. Study"></div>',
     foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>Add</button>',
-    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async()=>{
+    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async(e)=>{
+      const btn=e.currentTarget;
       const name=bd.querySelector('#rn').value.trim(); if(!name){EF.toast('Give it a name first','alert');return;}
+      EF.btnLoading(btn,true);
       try{ const r=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}); if(!r.ok)throw 0; close(); EF.toast('Added '+name,'check'); refresh(); }
-      catch(e){ EF.toast("Couldn't add room",'alert'); }
+      catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't add room",'alert'); }
     }); setTimeout(()=>bd.querySelector('#rn').focus(),50); }});
 }
 function editRoom(id,name){
   EF.modal({title:'Rename room',
     body:'<div class="ef-field"><label for="rn">Room name</label><input class="ef-input" id="rn" value="'+EF.esc(name)+'"></div>',
     foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>Save</button>',
-    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async()=>{
+    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async(e)=>{
+      const btn=e.currentTarget;
       const nn=bd.querySelector('#rn').value.trim(); if(!nn)return;
-      try{ const r=await fetch('/api/rooms/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nn})}); if(!r.ok)throw 0; close(); EF.toast('Renamed','check'); refresh(); }catch(e){ EF.toast("Couldn't save",'alert'); }
+      EF.btnLoading(btn,true);
+      try{ const r=await fetch('/api/rooms/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nn})}); if(!r.ok)throw 0; close(); EF.toast('Renamed','check'); refresh(); }catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't save",'alert'); }
     }); }});
 }
 function removeRoom(id,name){
   EF.modal({title:'Remove '+name+'?',
     body:'<p style="margin:0;color:var(--fg-2)">This removes <b>'+EF.esc(name)+'</b> and the devices in it. You can add it back anytime.</p>',
     foot:'<button class="ef-btn ghost" data-close>Keep it</button><button class="ef-btn danger" data-del>Remove</button>',
-    onMount(bd,close){ bd.querySelector('[data-del]').addEventListener('click',async()=>{
-      try{ const r=await fetch('/api/rooms/'+id,{method:'DELETE'}); if(!r.ok)throw 0; close(); EF.toast('Removed '+name,'check'); refresh(); }catch(e){ EF.toast("Couldn't remove",'alert'); }
+    onMount(bd,close){ bd.querySelector('[data-del]').addEventListener('click',async(e)=>{
+      const btn=e.currentTarget; EF.btnLoading(btn,true);
+      try{ const r=await fetch('/api/rooms/'+id,{method:'DELETE'}); if(!r.ok)throw 0; close(); EF.toast('Removed '+name,'check'); refresh(); }catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't remove",'alert'); }
     }); }});
 }
 
@@ -175,17 +180,20 @@ async function openDevice(id, presetRoom){
       const pick=bd.querySelector('#pick');
       if(pick) pick.addEventListener('change',()=>{ const a=cat.find(x=>x.name===pick.value); if(!a)return;
         bd.querySelector('#dn').value=a.label; bd.querySelector('#cat').value=a.category; bd.querySelector('#watts').value=a.watts; bd.querySelector('#ess').classList.toggle('on',a.essential); });
-      bd.querySelector('[data-save]').addEventListener('click',async()=>{
+      bd.querySelector('[data-save]').addEventListener('click',async(ev)=>{
+        const btn=ev.currentTarget;
         const name=bd.querySelector('#dn').value.trim(); if(!name){EF.toast('Add a name first','alert');return;}
         let room_id=rmSel.value;
+        if(room_id==='__new__' && !newroom.value.trim()){EF.toast('Name the new room','alert');return;}
+        EF.btnLoading(btn,true);
         try{
-          if(room_id==='__new__'){ const rn=newroom.value.trim(); if(!rn){EF.toast('Name the new room','alert');return;}
+          if(room_id==='__new__'){ const rn=newroom.value.trim();
             const rr=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:rn})}); if(!rr.ok)throw 0; room_id=(await rr.json()).id; }
           const payload={name, room_id, category:bd.querySelector('#cat').value, watts:+bd.querySelector('#watts').value||0, quantity:+bd.querySelector('#qty').value||1, essential:ess.classList.contains('on')};
           const url=id?'/api/devices/'+id:'/api/devices', method=id?'PUT':'POST';
           const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); if(!r.ok)throw 0;
           close(); EF.toast(id?'Saved':'Added '+name,'check'); refresh();
-        }catch(e){ EF.toast("Couldn't save that",'alert'); }
+        }catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't save that",'alert'); }
       });
     }});
 }
@@ -193,8 +201,9 @@ function removeDevice(id,name){
   EF.modal({title:'Remove '+name+'?',
     body:'<p style="margin:0;color:var(--fg-2)">Remove <b>'+EF.esc(name)+'</b> from this room?</p>',
     foot:'<button class="ef-btn ghost" data-close>Keep it</button><button class="ef-btn danger" data-del>Remove</button>',
-    onMount(bd,close){ bd.querySelector('[data-del]').addEventListener('click',async()=>{
-      try{ const r=await fetch('/api/devices/'+id,{method:'DELETE'}); if(!r.ok)throw 0; close(); EF.toast('Removed '+name,'check'); refresh(); }catch(e){ EF.toast("Couldn't remove",'alert'); }
+    onMount(bd,close){ bd.querySelector('[data-del]').addEventListener('click',async(e)=>{
+      const btn=e.currentTarget; EF.btnLoading(btn,true);
+      try{ const r=await fetch('/api/devices/'+id,{method:'DELETE'}); if(!r.ok)throw 0; close(); EF.toast('Removed '+name,'check'); refresh(); }catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't remove",'alert'); }
     }); }});
 }
 

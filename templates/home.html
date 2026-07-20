@@ -13,7 +13,7 @@
         <button data-tab="comfort" role="tab">Comfort</button>
       </div>
       <div class="grow"></div>
-      <div class="ef-searchbox"><span data-icon="sites" data-size="15" style="display:inline-flex"></span>
+      <div class="ef-searchbox"><span data-icon="search" data-size="15" style="display:inline-flex"></span>
         <input id="q" placeholder="Search…" aria-label="Search table" autocomplete="off"></div>
       <div class="ef-filter"><select id="filter" aria-label="Filter"></select></div>
       <button class="ef-btn secondary" id="tipsBtn">Worth a look <span id="tipsCount" class="ef-mono"></span></button>
@@ -148,13 +148,15 @@ function editComfort(r){
     '<div class="ef-field"><label for="lb">Lights below (0–100 brightness)</label><input class="ef-input" id="lb" type="number" min="0" max="100" value="'+c.light_below+'"></div>';
   EF.modal({title:'Comfort · '+r.room, body,
     foot:'<button class="ef-btn ghost" data-close>Cancel</button><button class="ef-btn" data-save>Save</button>',
-    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async()=>{
+    onMount(bd,close){ bd.querySelector('[data-save]').addEventListener('click',async(e)=>{
+      const btn=e.currentTarget;
       const hb=+bd.querySelector('#hb').value, ca=+bd.querySelector('#ca').value, lb=+bd.querySelector('#lb').value;
       if(ca<=hb){ EF.toast('“Cool above” should be higher than “heat below”','alert'); return; }
       const patch={room_prefs:{}}; patch.room_prefs[r.room]={heat_below_c:hb,cool_above_c:ca,light_below:lb};
+      EF.btnLoading(btn,true);
       try{ const res=await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)}); if(!res.ok)throw 0;
         close(); EF.toast('Comfort updated for '+r.room,'check'); refresh(); }
-      catch(e){ EF.toast("Couldn't save",'alert'); }
+      catch(e){ EF.btnLoading(btn,false); EF.toast("Couldn't save",'alert'); }
     }); }});
 }
 
