@@ -47,8 +47,55 @@ python simulate_devices.py   # (second terminal) live readings, no hardware
 |---|---|
 | `brain.py` | Flask server: prediction, decision engine, learning, projections, the app + JSON API |
 | `learning.py` | Occupancy patterns + override learning (stops repeating undone suggestions) |
-| `train_model.py` | LR / RF / GBM comparison on combined household + institutional data, best by CV R² |
+| `train_model.py` | LR / RF / GBM comparison on combined household + institutional data, selected by **grouped** CV R² (see below) |
 | `simulate_devices.py` | Registry-driven simulator for local demos |
 | `templates/`, `static/` | The nine-screen app (server-rendered + Chart.js) |
 | `knowledge_base.json` | Appliances, tariffs, peak hours, room preferences, tip templates |
 | `device.ino` | ESP32 firmware for the physical switchboard |
+
+## How the model is validated
+
+The data is a **daily panel**: 12 entities (8 households, 4 institutional sites)
+× 365 days. Rows from the same entity are not independent, and `base_load_kwh`
+is constant per entity — so it doubles as an entity fingerprint.
+
+A plain random split therefore leaks: ~364 of an entity's 365 days sit in train
+while the rest sit in test, and a tree can score near-perfectly by recognising
+the entity rather than learning any physics.
+
+`train_model.py` uses **`GroupKFold` grouped by entity** — an entity is wholly
+in train or wholly in test, never both. The leaked random-split score is still
+printed, labelled as such, because the gap *is* the evidence:
+
+| Split | R² |
+|---|---|
+| Random split (leaked, same entity both sides) | **0.98** |
+| Grouped by entity (honest, unseen entity) | **0.29** pooled |
+
+The pooled honest number is misleading in both directions, so the per-context
+grouped CV is what we actually claim:
+
+| Context | Entities | Grouped CV R² | MAPE |
+|---|---|---|---|
+| **Household** | 8 | **0.91** (± 0.04) | **6.6%** |
+| Institutional | 4 | 0.09 (± 0.78) | 47.2% |
+
+**What is defensible:** the model predicts a household it has never seen at
+R² ≈ 0.91 / ~7% MAPE. That is the product claim, and it holds up.
+
+**What is not:** held-out accuracy on institutional sites. With only 4 very
+heterogeneous sites (labs at 26 kWh base load vs classrooms at 1.4), holding one
+out leaves nothing comparable to learn from — hence R² ≈ 0.09 with a ±0.78 swing.
+More sites are needed before any institutional generalisation claim is made.
+
+## How the RL reward stays comfort-first
+
+`rl_agent.py` learns from your overrides: −10 when you undo it, +1 when you
+accept, plus a bonus for energy saved. The savings bonus is **capped**
+(`MAX_SAVINGS_BONUS = 5.0`) so that the best possible accept (6.0) can never pay
+for a single override (10.0) — for a load of *any* size.
+
+Without the cap the bonus grew linearly with wattage, so a 4.5 kW geyser scored
+`1 + 9.0 + 1.0 = 11.0` and a 20 kW load scored 42.0 — both beating the override
+penalty, which would teach the agent that annoying you is worth it on big loads.
+The invariant is now asserted at import, so the config cannot regress silently.

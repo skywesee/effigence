@@ -95,6 +95,21 @@ ACCEPT_REWARD = 1.0
 ENERGY_REWARD_PER_KW = 2.0   # bonus for each kW switched off and left off
 PEAK_BONUS = 1.0             # extra for saving during peak-tariff hours
 
+# HARD CEILING on the savings bonus. Without this the bonus grows linearly with
+# wattage, so a big enough load (a 4.5 kW geyser: 1 + 9.0 + 1.0 = 11.0) out-earns
+# the -10 override penalty, and the agent learns it is worth annoying you to
+# switch that load off. The cap keeps the comfort-first invariant true for a load
+# of ANY size: the best possible accept can never pay for a single override.
+MAX_SAVINGS_BONUS = 5.0      # ceiling on (energy + peak) combined
+MAX_ACCEPT_REWARD = ACCEPT_REWARD + MAX_SAVINGS_BONUS
+
+# Enforced at import: comfort must always dominate savings.
+assert MAX_ACCEPT_REWARD < -OVERRIDE_PENALTY, (
+    "reward misconfigured: a best-case accept (%.1f) must stay below the cost of "
+    "one override (%.1f), or the agent can profit by overriding the user"
+    % (MAX_ACCEPT_REWARD, -OVERRIDE_PENALTY)
+)
+
 ACTIONS = ["off", "on"]
 
 # Which appliances the agent is allowed to control, and their comfort category.
@@ -310,9 +325,12 @@ def compute_reward(action, overridden, nominal_watts, occupied, peak_hour):
     r = ACCEPT_REWARD
     if action == "off":
         # We turned something off and it stayed off => real energy saved.
-        r += (nominal_watts / 1000.0) * ENERGY_REWARD_PER_KW
+        bonus = (nominal_watts / 1000.0) * ENERGY_REWARD_PER_KW
         if peak_hour:
-            r += PEAK_BONUS
+            bonus += PEAK_BONUS
+        # Capped: past ~2 kW the extra watts stop buying extra reward, so no
+        # load is ever large enough to make overriding the user worthwhile.
+        r += min(bonus, MAX_SAVINGS_BONUS)
     return r
 
 
