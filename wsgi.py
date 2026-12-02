@@ -54,6 +54,15 @@ def _local_health():
 dashboard_api.set_local_brain(_local_health)
 dashboard_api.register_dashboard(app)
 
+# brain.py already owns "/" with a plain status page, and because it is
+# registered first it shadows the dashboard's SPA route. Repoint that endpoint
+# at the dashboard and keep brain's page at /status. Swapping the view function
+# leaves the URL map alone, so every ESP32 route keeps working untouched.
+_brain_status = app.view_functions.get("home")
+if _brain_status is not None:
+    app.view_functions["home"] = lambda: dashboard_api.spa("")
+    app.add_url_rule("/status", "brain_status", _brain_status)
+
 
 # --------------------------------------------------------------------------- #
 # Demo feeder

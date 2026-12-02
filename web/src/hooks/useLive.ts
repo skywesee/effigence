@@ -10,7 +10,7 @@ export interface PredictionBlock {
 export interface LiveTick {
   live: Live; eco: number; message: string; prediction: PredictionBlock
   today: { kwh: number; cost: number; co2: number; peak_w: number; hours: number }
-  tariff: number; ts: number
+  tariff: number; demo?: boolean; ts: number
 }
 
 /* ---------------------------------------------------------------------------

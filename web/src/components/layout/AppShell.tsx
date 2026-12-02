@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { NavLink, useLocation } from "react-router-dom"
 import {
   BarChart3, Brain, Gauge, History, LayoutDashboard, Menu, Moon, Plug, Radio,
-  Leaf, MessageSquare, Settings as Cog, Sun, Thermometer, Zap,
+  FlaskConical, Leaf, MessageSquare, Settings as Cog, Sun, Thermometer, Zap,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -60,6 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const live = tick?.live
   const loc = useLocation()
   const [sheet, setSheet] = useState(false)
+  const demo = !!tick?.demo
   const title = NAV.find(n => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)))?.label ?? "Overview"
 
   const statusLine = live?.brain_online
@@ -120,6 +121,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {Math.round(live.watts)} W
               </Badge>
             )}
+            {demo && (
+              <Badge variant="secondary" className="gap-1.5 border-amber-500/40 text-amber-600 dark:text-amber-400">
+                <FlaskConical className="size-3" />demo data
+              </Badge>
+            )}
             <Ago iso={live?.timestamp} className="hidden md:inline-flex" />
             <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle theme"
               className="transition-transform active:scale-90">
@@ -132,6 +138,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="border-b p-3 sm:hidden">
           <CommandPalette onToggleTheme={toggle} isDark={dark} />
         </div>
+
+        {demo && (
+          <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">
+            <FlaskConical className="size-3.5 shrink-0" />
+            <span>
+              Demo data — this hosted copy generates its own readings. It is not a real home.
+            </span>
+          </div>
+        )}
 
         <main className="flex-1 p-3 pb-24 md:p-6 lg:pb-6">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
