@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: effigence-live
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # one service, both halves: brain's ESP32 routes + the dashboard
+    startCommand: gunicorn wsgi:app --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:$PORT
+    envVars:
+      # No boards in the cloud, so generate readings. Remove this and point the
+      # ESP32s at the service URL to host it for real.
+      - key: DEMO_MODE
+        value: "1"
+      # demo readings go to their own database, never the real sensor log
+      - key: EFFIGENCE_DB
+        value: "demo.db"
+      - key: EFFIGENCE_HISTORY_DB
+        value: "demo_history.db"
+      - key: PYTHON_VERSION
+        value: "3.11.9"

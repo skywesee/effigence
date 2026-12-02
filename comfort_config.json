@@ -1,0 +1,6 @@
+{
+  "light_on_threshold": 1500,
+  "temp_min_c": 20.0,
+  "temp_max_c": 26.0,
+  "humidity_max": 70
+}

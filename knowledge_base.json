@@ -1,0 +1,39 @@
+{
+  "appliances": {
+    "heater":       { "watts": 2000, "category": "heating", "tier": 1, "essential": false },
+    "geyser":       { "watts": 2000, "category": "heating", "tier": 1, "essential": false },
+    "electric_blanket": { "watts": 250, "category": "heating", "tier": 1, "essential": false },
+    "refrigerator": { "watts": 180,  "category": "neutral", "tier": 3, "essential": true },
+    "ceiling_fan":  { "watts": 75,   "category": "cooling", "tier": 1, "essential": false },
+    "cooler":       { "watts": 200,  "category": "cooling", "tier": 1, "essential": false },
+    "led_bulb":     { "watts": 10,   "category": "lighting", "tier": 3, "essential": false },
+    "tv":           { "watts": 120,  "category": "neutral", "tier": 3, "essential": false },
+    "wifi_router":  { "watts": 10,   "category": "neutral", "tier": 3, "essential": true },
+    "washing_machine": { "watts": 600, "category": "neutral", "tier": 2, "essential": false }
+  },
+  "constants": {
+    "emission_factor_kg_per_kwh": 0.73,
+    "kg_co2_per_tree_month": 21,
+    "tariff_rupees_per_kwh": 6.0,
+    "hdd_base_c": 18,
+    "cdd_base_c": 24,
+    "daylight_ref_hrs": 12
+  },
+  "peak_hours": [18, 19, 20, 21],
+  "room_preferences": {
+    "living_room": {
+      "evening_occupied": { "lights": "on", "temp_c": 22 },
+      "empty":            { "lights": "off", "heater": "off" }
+    },
+    "bedroom": {
+      "night_occupied": { "lights": "dim", "temp_c": 20 },
+      "empty":          { "lights": "off", "heater": "off" }
+    }
+  },
+  "tip_templates": {
+    "room_empty": "Room empty - switching off {device} saves about {kwh} kWh.",
+    "heating_peak": "Heater running in a peak-tariff hour - deferring saves about Rs {rupees}.",
+    "high_month": "Predicted bill is {pct}% over your goal - main driver is {device}.",
+    "good_job": "Nice - you saved {kwh} kWh this period, about {trees} tree-months of CO2."
+  }
+}

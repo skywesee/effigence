@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "home_name": "My home",
+    "tariff": null,
+    "notify": {
+      "tips": true,
+      "milestones": true
+    },
+    "room_prefs": {}
+  },
+  "rooms": [
+    {
+      "id": "room_living",
+      "name": "Living room"
+    }
+  ],
+  "devices": [
+    {
+      "id": "dev_socket",
+      "name": "Smart socket",
+      "room_id": "room_living",
+      "category": "neutral",
+      "watts": 0,
+      "quantity": 1,
+      "essential": false
+    },
+    {
+      "id": "dev_light",
+      "name": "Smart light",
+      "room_id": "room_living",
+      "category": "lighting",
+      "watts": 0,
+      "quantity": 1,
+      "essential": false
+    },
+    {
+      "id": "dev_sensor",
+      "name": "Room sensor",
+      "room_id": "room_living",
+      "category": "neutral",
+      "watts": 1,
+      "quantity": 1,
+      "essential": true
+    }
+  ]
+}

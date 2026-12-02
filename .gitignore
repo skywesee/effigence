@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.tmp
+node_modules/
+web/node_modules/
+.DS_Store
+dashboard_history.db
+brain.py.bak*
+_old_jinja_ui/
+demo.db
+demo_history.db
+# the real sensor log stays local; a deploy starts clean or uses its own db
+database.db
+rl_q_table.pkl
+Pasted *.textClipping
+brain.py.orig
